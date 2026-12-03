@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3 – compatibilité Home Assistant 2026.12 / Home Assistant 2026.12 compatibility
+- **Compatibilité** : plus d'avertissement « Detected that custom integration 'f1atb_routeur'… » dans le journal de Home Assistant 2026.12. La fiche de l'appareil (version du micrologiciel, adresse MAC) est créée d'un seul tenant, et les actions retrouvent le routeur par l'entrée unique de l'appareil (`config_entry_id`). Sans ce correctif, l'intégration aurait cessé de fonctionner avec Home Assistant 2027.10. Aucun changement de comportement. / No more deprecation warnings on Home Assistant 2026.12 (would have stopped working in 2027.10); no behaviour change.
+- Un test vérifie qu'aucun de ces usages obsolètes ne revient. / A test guards against these deprecated uses.
+
 ## 1.1.2 – recherche réseau / network search
 - **Correction** : un routeur choisi dans la recherche (ou par son adresse) était refusé avec « déjà en cours de configuration » quand Home Assistant l'avait aussi proposé dans « Découverts ». Le choix de l'utilisateur passe maintenant en premier, et la proposition de « Découverts » disparaît une fois le routeur ajouté. / Fix: a router picked in the search was refused as "already in progress" when it was also waiting under "Discovered".
 

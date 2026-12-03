@@ -49,10 +49,22 @@ SCHEMA_SIMPLE = vol.Schema(_BASE)
 SCHEMA_CALIBRATE = vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string})
 
 
+def _entry_ids(device) -> list[str]:
+    """Entrées de configuration d'un appareil.
+
+    Depuis Home Assistant 2026.12, un appareil n'a plus qu'une entrée
+    (config_entry_id) ; config_entries reste lu sur les versions antérieures.
+    """
+    if hasattr(device, "config_entry_id"):
+        return [device.config_entry_id] if device.config_entry_id else []
+    # Versions de Home Assistant antérieures, sans config_entry_id.
+    return list(getattr(device, "config_entries", ()))
+
+
 def _coordinator(hass: HomeAssistant, device_id: str):
     device = dr.async_get(hass).async_get(device_id)
     if device:
-        for entry_id in device.config_entries:
+        for entry_id in _entry_ids(device):
             entry = hass.config_entries.async_get_entry(entry_id)
             if entry and entry.domain == DOMAIN and getattr(entry, "runtime_data", None):
                 return entry.runtime_data
