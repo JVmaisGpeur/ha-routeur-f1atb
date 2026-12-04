@@ -25,6 +25,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from . import hygiene as H
 from .const import CONF_TEMP_CHANNEL, CONF_TEMP_SOURCE
 from .coordinator import F1atbCoordinator
 from .entity import F1atbEntity
@@ -44,7 +45,10 @@ SENSORS: tuple[F1atbSensorDescription, ...] = (
     F1atbSensorDescription(
         key="status",
         device_class=SensorDeviceClass.ENUM,
-        options=["solar", "waiting_surplus", "on_slot", "boost", "forced", "off", "blocked", "hot", "idle", "safety"],
+        options=[
+            "solar", "waiting_surplus", "on_slot", "boost", "forced", "off", "blocked", "hot", "idle", "safety",
+            "hygiene", "solar_target",
+        ],
         value=lambda c, d: d.get("status"),
         attrs=lambda c, d: d.get("status_info") or {},
     ),
@@ -157,6 +161,7 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddE
     entities: list[SensorEntity] = [F1atbSensor(coordinator, d) for d in SENSORS]
     if entry.data.get(CONF_TEMP_SOURCE, "none") != "none":
         entities.append(F1atbWaterTemperature(coordinator))
+        entities.append(F1atbHygieneState(coordinator))
     # Autres sondes du routeur (hors sonde du ballon)
     ballon_ch = int(entry.data.get(CONF_TEMP_CHANNEL, -1)) if entry.data.get(CONF_TEMP_SOURCE) == "router" else -1
     temps = (coordinator.data or {}).get("temperatures") or []
@@ -197,6 +202,25 @@ class F1atbWaterTemperature(F1atbEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         return self.data.get("water_temperature")
+
+
+class F1atbHygieneState(F1atbEntity, SensorEntity):
+    """H6 : état de l'hygiène du ballon (ok, à faire, en chauffe, manqué, inconnu, désactivé)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(H.STATES)
+    _unrecorded_attributes = frozenset({"register"})
+
+    def __init__(self, coordinator: F1atbCoordinator) -> None:
+        super().__init__(coordinator, "hygiene_state")
+
+    @property
+    def native_value(self) -> str | None:
+        return (self.data.get("hygiene") or {}).get("state")
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return self.coordinator.hygiene_attrs()
 
 
 class F1atbProbe(F1atbEntity, SensorEntity):

@@ -27,3 +27,19 @@ jobs:
           python-version: "3.13"
       - run: python tests/test_aucune_donnee_personnelle.py
       - run: python tests/test_compatibilite_ha.py
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: python tests/test_parsers.py
+      - run: python tests/test_logic.py
+      - run: python tests/test_hygiene.py
+      - run: python tests/test_flow.py
+      - run: node --check custom_components/f1atb_routeur/f1atb-routeur-card.js
+      - run: node tests/card_smoke.js

@@ -135,9 +135,24 @@ async def main():
         runtime_data=types.SimpleNamespace(config=CFG17, data={"temperatures": [44.1, None, None, None]}),
     )
     r = await o.async_step_init()
-    check(r["type"] == "menu" and r["menu_options"] == ["output", "offpeak", "advanced"], "options : menu en trois rubriques")
+    check(r["type"] == "menu" and r["menu_options"] == ["output", "offpeak", "tank", "advanced"], "options : menu en quatre rubriques")
     r = await o.async_step_offpeak()
     check(r["step_id"] == "offpeak" and "offpeak_entity" in keys(r), "options : heures creuses et consigne")
+    r = await o.async_step_tank()
+    check(r["step_id"] == "tank" and {"hygiene_enabled", "tank_volume", "mixer", "solar_target"} <= set(keys(r)),
+          "options : ballon et hygiène")
+    base = {"hygiene_enabled": True, "probe_position": "unknown", "mixer": False, "hygiene_min_temperature": 55}
+    r = await o.async_step_tank({**base, "thermostat_max": 55, "solar_target": 55})
+    check(r["errors"] == {"hygiene_min_temperature": "target_too_high"}, "H1 : minimum de 55 °C, thermostat à 55 °C → refusé")
+    r = await o.async_step_tank({**base, "solar_target": 58})
+    check(r["errors"] == {"solar_target": "solar_needs_mixer"}, "H1 : cible solaire de 58 °C sans mitigeur → refusée")
+    r = await o.async_step_tank({**base, "solar_target": 52})
+    check(r["errors"] == {"solar_target": "solar_below_min"}, "H1 : cible solaire sous le minimum → refusée")
+    r = await o.async_step_tank({**base, "mixer": True, "thermostat_max": 60, "solar_target": 60})
+    check(r["errors"] == {"solar_target": "target_too_high"}, "H1 : cible solaire de 60 °C, thermostat à 60 °C → refusée")
+    r = await o.async_step_tank({**base, "mixer": True, "thermostat_max": 65, "solar_target": 60, "tank_volume": 150})
+    check(r["type"] == "create_entry" and r["data"]["solar_target"] == 60 and r["data"]["target_temperature"] == 55,
+          "H1 : mitigeur, thermostat à 65 °C, cible solaire 60 °C → enregistré, autres options gardées")
     r = await o.async_step_advanced()
     check(r["step_id"] == "advanced" and "force_api" in keys(r), "options : avancé")
     r = await o.async_step_output()

@@ -30,6 +30,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from . import hygiene as H
 from . import parsers as P
 from .api import F1atbClient, F1atbError, RouterConfig
 from .const import (
@@ -45,16 +46,23 @@ from .const import (
     CONF_HC_START,
     CONF_HOT_ENERGY,
     CONF_HOT_METHOD,
+    CONF_HYGIENE,
+    CONF_HYGIENE_MIN,
     CONF_HYSTERESIS,
     CONF_MAX_MANUAL_MIN,
     CONF_METER_ENTITY,
+    CONF_MIXER,
     CONF_POWER_SOURCE,
+    CONF_PROBE_POSITION,
     CONF_SAFETY_TEMP,
     CONF_SCAN_INTERVAL,
+    CONF_SOLAR_TARGET,
     CONF_TARGET_TEMP,
     CONF_TEMP_CHANNEL,
     CONF_TEMP_ENTITY,
     CONF_TEMP_SOURCE,
+    CONF_THERMOSTAT_MAX,
+    CONF_VOLUME,
     DEFAULT_DEADLINE,
     DEFAULT_DECLARED_POWER,
     DEFAULT_HC_END,
@@ -67,6 +75,7 @@ from .const import (
     DEFAULT_TARGET_TEMP,
     DOMAIN,
     EVENT_EXTERNAL_EXPIRED,
+    EVENT_HYGIENE_MISSED,
     EVENT_TARGET_MISSED,
     EVENT_THERMOSTAT,
     EXTERNAL_KEYS,
@@ -148,6 +157,8 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         self._deadline_done_for: str | None = None
         self.calibrating = False
         self.last_error: str | None = None
+        self.hyg = H.HygieneTracker()
+        self._probe_alert: str | None = None
 
     # ------------------------------------------------------------------ stockage
     async def async_load(self) -> None:
@@ -170,11 +181,12 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
             "control_enabled": True,
         }
         defaults.update(stored)
+        self.hyg = H.HygieneTracker.load(defaults.pop("hygiene", None))
         self.state = defaults
 
     async def async_save(self) -> None:
         self._last_save_at = dt_util.utcnow()
-        await self._store.async_save(self.state)
+        await self._store.async_save({**self.state, "hygiene": self.hyg.dump()})
 
     # ------------------------------------------------------------------ propriétés
     @property
@@ -195,6 +207,50 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
     @property
     def safety_temp(self) -> float:
         return float(_opt(self.entry, CONF_SAFETY_TEMP, DEFAULT_SAFETY_TEMP))
+
+    @property
+    def has_probe(self) -> bool:
+        return self.entry.data.get(CONF_TEMP_SOURCE, "none") != "none"
+
+    @property
+    def hygiene_enabled(self) -> bool:
+        """Suivi de l'hygiène : activé par défaut dès qu'une sonde existe."""
+        return self.has_probe and bool(_opt(self.entry, CONF_HYGIENE, True))
+
+    @property
+    def hygiene_min(self) -> float:
+        val = float(_opt(self.entry, CONF_HYGIENE_MIN, H.DEFAULT_MIN_C) or H.DEFAULT_MIN_C)
+        return min(H.MAX_MIN_C, max(H.MIN_MIN_C, val))
+
+    @property
+    def hysteresis(self) -> float:
+        return float(_opt(self.entry, CONF_HYSTERESIS, DEFAULT_HYSTERESIS))
+
+    @property
+    def mixer(self) -> bool:
+        return bool(_opt(self.entry, CONF_MIXER, False))
+
+    @property
+    def thermostat_max(self) -> float | None:
+        val = _opt(self.entry, CONF_THERMOSTAT_MAX)
+        return float(val) if val else None
+
+    @property
+    def volume_l(self) -> float | None:
+        val = _opt(self.entry, CONF_VOLUME)
+        return float(val) if val else None
+
+    @property
+    def solar_target(self) -> float:
+        """H9 : 55 °C sans mitigeur ; avec mitigeur, ce qui est réglé ; toujours 3 °C sous la
+        sécurité et sous le thermostat."""
+        val = float(_opt(self.entry, CONF_SOLAR_TARGET, H.DEFAULT_SOLAR_TARGET) or H.DEFAULT_SOLAR_TARGET)
+        if not self.mixer:
+            val = min(val, H.MAX_SOLAR_NO_MIXER)
+        limit = self.safety_temp - H.THERMOSTAT_MARGIN
+        if self.thermostat_max:
+            limit = min(limit, self.thermostat_max - H.THERMOSTAT_MARGIN)
+        return min(val, limit)
 
     @property
     def action_config(self) -> P.ActionConfig | None:
@@ -272,6 +328,7 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         except F1atbError as err:
             self.last_error = str(err)
             _LOGGER.warning("Commande de forçage refusée par le routeur : %s", err)
+        data["hygiene"]["state"] = self._hygiene_state(data)
         data["status"], data["status_info"] = self._status(data)
         if self._due(self._last_save_at, SAVE_EVERY_S, now):
             await self.async_save()
@@ -308,6 +365,7 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
             self.read_only = False
             self.read_only_reason = None
             ir.async_delete_issue(self.hass, DOMAIN, f"untested_firmware_{self.entry.entry_id}")
+        self._check_planning()
 
     # ------------------------------------------------------------------ calculs
     def _state_float(self, entity_id: str | None) -> float | None:
@@ -396,7 +454,20 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
                     self.state["grid_today_kwh"] = float(self.state.get("grid_today_kwh") or 0) + kwh
         self._last_sample = (ts, routed)
 
-        reached = self._is_hot(temp)
+        # -- hygiène (H2, H4, H7), « ballon chaud » mémorisé (H8), cible solaire (H9)
+        heating_full = self._commanded == "on" and (opening or 0) >= 95 and not self.state.get("thermostat_open")
+        frozen = self.has_probe and self.hyg.frozen(ts, heating_full, temp)
+        probe = None if frozen else temp
+        hyg = self._hygiene_track(now, ts, probe, frozen)
+        if self.hot_method == "temperature":
+            reached_raw = probe is not None and probe >= self.target_temp
+            self.hyg.latched = H.hot_latch(probe, self.target_temp, self.hysteresis, self.hyg.latched, hyg["due"])
+            reached = self.hyg.latched
+        else:
+            reached = reached_raw = self._is_hot(temp)
+        self.hyg.solar_stopped = (
+            H.solar_stop(probe, self.solar_target, self.hysteresis, self.hyg.solar_stopped) if self.has_probe else False
+        )
         if reached and self.state.get("hot_day") != today:
             self.state["hot_day"] = today
 
@@ -432,6 +503,10 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
             "action_mode": act_cfg.mode if act_cfg else None,
             "force_opening": act_cfg.force_opening if act_cfg else None,
             "reached": reached,
+            "reached_raw": reached_raw,
+            "probe": probe,
+            "hygiene": hyg,
+            "solar_stopped": self.hyg.solar_stopped,
             "thermostat_open": bool(self.state.get("thermostat_open")),
             "external": ext,
             "system": self.system,
@@ -488,8 +563,8 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         """Faut-il chauffer ? (avec hystérésis en mode température)."""
         if self.hot_method == "temperature":
             if temp is None:
-                return False  # sonde absente : pas de rattrapage (sécurité)
-            hyst = float(_opt(self.entry, CONF_HYSTERESIS, DEFAULT_HYSTERESIS))
+                return False  # sonde absente, muette ou figée : pas de rattrapage (sécurité)
+            hyst = self.hysteresis
             boost = self.state.get("boost")
             limit = self.target_temp if boost else self.target_temp - hyst
             return temp < limit
@@ -518,6 +593,7 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         """Forçage voulu (« on », « off » ou None = laisser le planning) et sa raison."""
         now = dt_util.now()
         temp = data.get("water_temperature")
+        probe = data.get("probe")
         mode = self.effective_mode
         ext = self.external
         sub_mode = (ext or {}).get("mode") if mode == MODE_EXTERNAL else mode
@@ -531,16 +607,31 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
                 sub_mode = self.state["mode"]
 
         boost = self._update_boost(now, temp, data)
+        hyg_heat = self._hygiene_heat(now, data)
+        user_off = self.user_mode == MODE_OFF
+        heat_now = boost and (self.state.get("boost") or {}).get("kind") == "heat_now"
+        hyg = data.get("hygiene") or {}
 
         desired: str | None = None
         reason = sub_mode or MODE_SOLAR
         if sub_mode == MODE_OFF:
-            desired, reason = "off", "off"
+            # H3 : l'hygiène en heures creuses et « Chauffer maintenant » passent avant un arrêt
+            # externe, jamais avant le choix « Arrêt » de l'utilisateur
+            if hyg_heat and not user_off:
+                desired, reason = "on", hyg_heat
+            elif heat_now and not user_off:
+                desired, reason = "on", "boost"
+            elif mode == MODE_EXTERNAL and not user_off and hyg.get("enabled") and not hyg.get("known"):
+                desired, reason = None, "probe_unknown"  # H4 : arrêt externe levé, le planning agit
+            else:
+                desired, reason = "off", "off"
         elif sub_mode == MODE_FORCED:
             desired, reason = "on", "forced"
         elif boost:
             desired, reason = "on", "boost"
-        elif sub_mode == MODE_GUARANTEE and self._offpeak(now) and self._needs_heat(temp):
+        elif hyg_heat:
+            desired, reason = "on", hyg_heat
+        elif sub_mode == MODE_GUARANTEE and self._offpeak(now) and self._needs_heat(probe):
             self.state["boost"] = {"kind": "auto", "started": now.timestamp()}
             desired, reason = "on", "boost"
 
@@ -560,6 +651,18 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
                         {"device_id": self.device_id, "temperature": temp, "target": self.target_temp},
                     )
 
+        # H9 : cible solaire atteinte, le surplus n'est plus envoyé au ballon (plages de routage seulement)
+        if (
+            desired is None
+            and reason != "probe_unknown"
+            and data.get("solar_stopped")
+            and (data.get("slot") or {}).get("kind") == "route"
+        ):
+            desired, reason = "off", "solar_target"
+
+        if reason == "hygiene" and self.hyg.catchup_start is None:
+            self.hyg.catchup_start = [dt_util.utcnow().isoformat(), probe]
+
         # Sécurité thermique : jamais de marche forcée au-delà de la température de sécurité
         if desired == "on" and temp is not None and temp >= self.safety_temp:
             desired, reason = None, "safety"
@@ -573,7 +676,7 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         done = False
         kind = boost.get("kind")
         if kind == "auto":
-            if not self._offpeak(now) or not self._needs_heat(temp) or self.effective_mode not in (
+            if not self._offpeak(now) or not self._needs_heat(data.get("probe")) or self.effective_mode not in (
                 MODE_GUARANTEE, MODE_EXTERNAL
             ):
                 done = True
@@ -586,7 +689,13 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
                 start_e = float(boost.get("start_energy", 0))
                 if float(self.state.get("energy_total_kwh") or 0) - start_e >= float(boost["energy_kwh"]):
                     done = True
-            if boost.get("until_hot") and data.get("reached"):
+            # Chauffe demandée : toujours jusqu'à la vraie cible, sans hystérésis (H8)
+            hot = data.get("reached_raw", data.get("reached"))
+            if kind == "heat_now":
+                hyg = data.get("hygiene") or {}
+                if hot and not hyg.get("due") and not self.hyg.absence_due:
+                    done = True
+            elif boost.get("until_hot") and hot:
                 done = True
         if done:
             self.state["boost"] = None
@@ -607,7 +716,7 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
             return
         desired, reason = self._desired(data)
         data["desired"], data["reason"] = desired, reason
-        data["boost_active"] = reason == "boost"
+        data["boost_active"] = reason in ("boost", "hygiene", "absence")
         force = int(data.get("force_min") or 0)
         idx = self.action_index
         if desired == "on":
@@ -647,8 +756,13 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         # Affichage seulement / lecture seule : on décrit quand même ce que fait le routeur
         info["display_only"] = not self.control_enabled
         info["read_only"] = self.read_only
+        info["hygiene"] = (data.get("hygiene") or {}).get("state")
         if reason == "safety":
             return "safety", info
+        if reason in ("hygiene", "absence"):
+            return "hygiene", info
+        if reason == "solar_target":
+            return "solar_target", info
         if ext and data.get("desired") == "off":
             return "blocked", info
         if reason == "boost":
@@ -671,6 +785,244 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         if slot.get("kind") == "route":
             return "waiting_surplus", info
         return "idle", info
+
+    # ------------------------------------------------------------------ hygiène
+    def _deadline_time(self) -> time:
+        return _parse_time(_opt(self.entry, CONF_DEADLINE), DEFAULT_DEADLINE)
+
+    def _hygiene_track(self, now: datetime, ts: datetime, probe: float | None, frozen: bool) -> dict:
+        """Journée d'hygiène, mesures continues, sonde, absence. Ne commande rien."""
+        hyg = self.hyg
+        closed = hyg.roll(now, self._deadline_time())
+        if self.has_probe:
+            hyg.add(ts, probe)
+        enabled = self.hygiene_enabled
+        min_c = self.hygiene_min
+        had = hyg.done_at
+        done = hyg.check(min_c, H.DEFAULT_HOLD_MIN) if enabled else None
+        if done is not None and had is None and hyg.catchup_start:
+            start = datetime.fromisoformat(hyg.catchup_start[0])
+            start_temp = hyg.catchup_start[1]
+            if start_temp is not None:
+                minutes = (done - start).total_seconds() / 60 - H.DEFAULT_HOLD_MIN
+                hyg.learn_heat(min_c - float(start_temp), minutes)
+            hyg.catchup_start = None
+        if closed is not None and enabled:
+            self._hygiene_day_closed(closed)
+        reason = None
+        if not self.has_probe:
+            reason = "no_probe"
+        elif frozen:
+            reason = "probe_frozen"
+        elif hyg.mute(ts):
+            reason = "probe_mute"
+        known = enabled and reason is None
+        if enabled:
+            was = hyg.absence_due
+            hyg.track_absence(ts, self.user_mode == MODE_OFF, probe)
+            if hyg.absence_due and not was:
+                self._notify("absence", self._absence_text())
+            if known and hyg.absence_due and hyg.absence_progress(ts, probe):
+                self._notify("absence", self._absence_done_text())
+        if reason and enabled and reason != "no_probe" and self._probe_alert != reason:
+            self._probe_alert = reason
+            self._notify(
+                "probe",
+                "Sonde du ballon muette ou figée : l'hygiène n'est plus suivie et rien n'est forcé "
+                "à l'aveugle ; le planning du routeur reste actif. / Water heater probe silent or "
+                "frozen: hygiene not tracked, nothing forced.",
+            )
+        elif reason is None and self._probe_alert:
+            self._probe_alert = None
+            persistent_notification.async_dismiss(self.hass, self._notif_id("probe"))
+        return {
+            "enabled": enabled,
+            "known": known,
+            "due": bool(known and done is None),
+            "done_at": done.isoformat() if done else None,
+            "reason": reason,
+            "minimum": min_c,
+        }
+
+    def _notif_id(self, kind: str) -> str:
+        return f"{DOMAIN}_hygiene_{kind}_{self.entry.entry_id}"
+
+    def _notify(self, kind: str, message: str) -> None:
+        persistent_notification.async_create(
+            self.hass, message, title="Routeur F1ATB · hygiène du ballon", notification_id=self._notif_id(kind)
+        )
+
+    def _absence_text(self) -> str:
+        return (
+            "Retour d'absence : avant de réutiliser l'eau chaude, le ballon montera à 60 °C pendant "
+            "60 min aux prochaines heures creuses (ou tout de suite avec « Chauffer maintenant »). "
+            "/ Back from absence: 60 °C for 60 min at the next off-peak hours."
+        )
+
+    def _absence_done_text(self) -> str:
+        text = (
+            "Montée à 60 °C pendant 60 min faite. Laissez couler quelques minutes chaque robinet "
+            "d'eau chaude avant de vous en servir. / 60 °C held for 60 min: run each hot tap for a few minutes."
+        )
+        if not self.mixer:
+            text += " Attention : eau très chaude, risque de brûlure. / Warning: very hot water, scald risk."
+        return text
+
+    def _hygiene_day_closed(self, closed: dict) -> None:
+        """Heure limite passée sans le minimum : une alerte par jour au plus (H2, H6)."""
+        if closed["ok"] or closed.get("partial") or self.hyg.missed_notified == closed["day"]:
+            return
+        self.hyg.missed_notified = closed["day"]
+        self.hass.bus.async_fire(
+            EVENT_HYGIENE_MISSED,
+            {"device_id": self.device_id, "day": closed["day"], "max_temperature": closed["max"], "minimum": self.hygiene_min},
+        )
+        highest = "inconnue" if closed["max"] is None else f"{closed['max']:g} °C"
+        self._notify(
+            "missed",
+            f"Le minimum d'hygiène ({self.hygiene_min:g} °C pendant {H.DEFAULT_HOLD_MIN} min) n'a pas été "
+            f"tenu avant l'heure limite (température la plus haute : {highest}). Le rattrapage se fera "
+            "aux prochaines heures creuses, ou tout de suite avec « Chauffer maintenant ». "
+            "/ Daily hygiene minimum not held before the deadline.",
+        )
+
+    def _reachable(self, goal: float, data: dict) -> bool:
+        """Cible atteignable : sous la sécurité et le thermostat, thermostat pas coupé avant (H4)."""
+        probe = data.get("probe")
+        if not H.target_ok(goal, self.thermostat_max, self.safety_temp):
+            # Réglage du ballon : impossible quel que soit le jour. Une montée d'absence impossible
+            # est abandonnée (alerte) pour ne pas bloquer le minimum quotidien.
+            if goal == H.ABSENCE_C:
+                self.hyg.absence_due = False
+            self._notify(
+                "unreachable",
+                f"Cible non atteignable : {goal:g} °C dépasse la limite du ballon (sécurité ou thermostat, "
+                "moins 3 °C). / Target not reachable with this water heater.",
+            )
+            return False
+        why = None
+        if self.state.get("thermostat_open") and probe is not None and probe < goal:
+            why = f"le thermostat du ballon a coupé à {probe:g} °C, sous {goal:g} °C"
+        if why is None:
+            return self.hyg.unreachable_day != self.hyg.day
+        if self.hyg.unreachable_day != self.hyg.day:
+            self.hyg.unreachable_day = self.hyg.day
+            self._notify(
+                "unreachable",
+                f"Cible non atteignable : {why}. La chauffe d'hygiène s'arrête jusqu'à la prochaine "
+                "heure limite. / Target not reachable: hygiene heating stopped until the next deadline.",
+            )
+        return False
+
+    def _latest_start(self, now: datetime, probe: float | None) -> datetime:
+        """H2 : départ au plus tard du rattrapage (calculé en UTC : juste aux changements d'heure)."""
+        deadline = H.next_deadline(now, self._deadline_time())
+        hc = _parse_time(_opt(self.entry, CONF_HC_START), DEFAULT_HC_START)
+        start = deadline.replace(hour=hc.hour, minute=hc.minute)
+        if start >= deadline:
+            start -= timedelta(days=1)
+        heat = H.heat_minutes(
+            self.volume_l, self.hygiene_min, probe, self.ballon_power_w, [tuple(m) for m in self.hyg.measured]
+        )
+        return H.latest_start(deadline.astimezone(dt_util.UTC), heat, H.DEFAULT_HOLD_MIN, start.astimezone(dt_util.UTC))
+
+    def _hygiene_heat(self, now: datetime, data: dict) -> str | None:
+        """Chauffe d'hygiène voulue (« hygiene », « absence ») : en heures creuses seulement."""
+        hyg = data.get("hygiene") or {}
+        if not hyg.get("known") or self.user_mode == MODE_OFF or not self._offpeak(now):
+            return None
+        if self.hyg.absence_due and self._reachable(H.ABSENCE_C, data):
+            return "absence"
+        # Une fois lancé, le rattrapage continue jusqu'au minimum tenu : le départ au plus tard
+        # recule à mesure que l'eau chauffe, il ne doit pas l'interrompre.
+        started = self.hyg.catchup_start is not None
+        if (
+            hyg.get("due")
+            and (started or dt_util.utcnow() >= self._latest_start(now, data.get("probe")))
+            and self._reachable(self.hygiene_min, data)
+        ):
+            return "hygiene"
+        return None
+
+    def _hygiene_state(self, data: dict) -> str:
+        hyg = data.get("hygiene") or {}
+        if not hyg.get("enabled"):
+            return H.ST_OFF
+        if not hyg.get("known"):
+            return H.ST_UNKNOWN
+        heat_now = (self.state.get("boost") or {}).get("kind") == "heat_now" and data.get("reason") == "boost"
+        if data.get("reason") in ("hygiene", "absence") or (heat_now and (hyg.get("due") or self.hyg.absence_due)):
+            return H.ST_HEATING
+        if self.hyg.absence_due or hyg.get("due"):
+            last = self.hyg.register[-1] if self.hyg.register else None
+            if hyg.get("due") and last and not last.get("ok") and not last.get("partial"):
+                return H.ST_MISSED
+            return H.ST_DUE
+        return H.ST_OK
+
+    def hygiene_attrs(self) -> dict:
+        """Attributs du capteur hygiene_state (H6)."""
+        data = self.data or {}
+        hyg = data.get("hygiene") or {}
+        now = dt_util.now()
+        probe = data.get("probe")
+        deadline = H.next_deadline(now, self._deadline_time())
+        energy = None
+        if self.volume_l and probe is not None:
+            energy = round(self.volume_l * H.WH_PER_L_K * max(0.0, self.hygiene_min - probe) / 1000, 2)
+        return {
+            "minimum": self.hygiene_min,
+            "hold_minutes": H.DEFAULT_HOLD_MIN,
+            "done_at": hyg.get("done_at"),
+            "last_minimum": self.hyg.last_minimum,
+            "last_rise": self.hyg.last_rise,
+            "deadline": deadline.isoformat(),
+            "planned_start": self._latest_start(now, probe).isoformat() if hyg.get("due") else None,
+            "planned_end": deadline.isoformat() if hyg.get("due") else None,
+            "energy_kwh": energy,
+            "reason": hyg.get("reason"),
+            "absence_due": self.hyg.absence_due,
+            "volume": self.volume_l,
+            "probe_position": _opt(self.entry, CONF_PROBE_POSITION, "unknown"),
+            "mixer": self.mixer,
+            "thermostat_max": self.thermostat_max,
+            "solar_target": self.solar_target,
+            "solar_stopped": self.hyg.solar_stopped,
+            "large_tank": bool(self.volume_l and self.volume_l >= 400),
+            "register": list(self.hyg.register),
+        }
+
+    def _check_planning(self) -> None:
+        """H5 : sans plage ON en heures creuses assez chaude, une réparation l'explique."""
+        issue = f"hygiene_planning_{self.entry.entry_id}"
+        act = self.action_config
+        start = _parse_time(_opt(self.entry, CONF_HC_START), DEFAULT_HC_START)
+        if not self.hygiene_enabled or not act or H.planning_covers(act.slots, self.hygiene_min, start, self._deadline_time()):
+            ir.async_delete_issue(self.hass, DOMAIN, issue)
+            return
+        ir.async_create_issue(
+            self.hass, DOMAIN, issue,
+            is_fixable=False, severity=ir.IssueSeverity.WARNING,
+            translation_key="hygiene_planning",
+            translation_placeholders={"minimum": f"{self.hygiene_min:g}"},
+        )
+
+    async def async_heat_now(self) -> None:
+        """Bouton « Chauffer maintenant » : jusqu'à la vraie cible, au minimum d'hygiène tenu et
+        à la montée d'absence s'il en faut une ; 4 h au plus (6 h pour une absence)."""
+        self._require_control()
+        if self.read_only:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="read_only",
+                translation_placeholders={"reason": str(self.read_only_reason)},
+            )
+        if self.user_mode == MODE_OFF:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="mode_off")
+        now = dt_util.now().timestamp()
+        hours = 6 if self.hyg.absence_due else 4
+        self.state["boost"] = {"kind": "heat_now", "started": now, "until_ts": now + hours * 3600, "until_hot": True}
+        await self.async_save()
+        await self.async_request_refresh()
 
     # ------------------------------------------------------------------ actions
     @property

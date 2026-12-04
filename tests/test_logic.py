@@ -80,7 +80,8 @@ async def main():
     entry = ConfigEntry({"host": "192.168.1.201", "water_heater_action": 0, "temp_source": "router",
                          "temp_channel": 0, "power_source": "declared", "declared_power": 2153,
                          "hot_method": "temperature"},
-                        {"offpeak_start": "23:00:00", "offpeak_end": "06:00:00", "deadline": "06:00:00", "target_temperature": 55})
+                        {"offpeak_start": "23:00:00", "offpeak_end": "06:00:00", "deadline": "06:00:00", "target_temperature": 55,
+                         "hygiene_enabled": False})
     client = FakeClient(cfg17, cfg17.firmware)
     c = F1atbCoordinator(hass, entry, client)
     await c.async_load()
@@ -277,4 +278,5 @@ async def main():
     print("\nTous les tests de logique passent.")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

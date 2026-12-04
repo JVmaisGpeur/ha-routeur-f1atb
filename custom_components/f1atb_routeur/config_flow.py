@@ -21,6 +21,7 @@ from homeassistant.helpers import discovery_flow, selector as sel
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import format_mac
 
+from . import hygiene as H
 from . import parsers as P
 from .api import F1atbClient, F1atbError, RouterConfig
 from .const import (
@@ -36,16 +37,23 @@ from .const import (
     CONF_HOST,
     CONF_HOT_ENERGY,
     CONF_HOT_METHOD,
+    CONF_HYGIENE,
+    CONF_HYGIENE_MIN,
     CONF_HYSTERESIS,
     CONF_MAX_MANUAL_MIN,
     CONF_METER_ENTITY,
+    CONF_MIXER,
     CONF_POWER_SOURCE,
+    CONF_PROBE_POSITION,
     CONF_SAFETY_TEMP,
     CONF_SCAN_INTERVAL,
+    CONF_SOLAR_TARGET,
     CONF_TARGET_TEMP,
     CONF_TEMP_CHANNEL,
     CONF_TEMP_ENTITY,
     CONF_TEMP_SOURCE,
+    CONF_THERMOSTAT_MAX,
+    CONF_VOLUME,
     DEFAULT_DECLARED_POWER,
     DEFAULT_HC_END,
     DEFAULT_HC_START,
@@ -473,7 +481,7 @@ class F1atbOptionsFlow(_WaterHeaterSteps, OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         self._load()
-        return self.async_show_menu(step_id="init", menu_options=["output", "offpeak", "advanced"])
+        return self.async_show_menu(step_id="init", menu_options=["output", "offpeak", "tank", "advanced"])
 
     async def _ballon_done(self) -> ConfigFlowResult:
         data = {CONF_HOST: self.config_entry.data[CONF_HOST], **self._clean_ballon()}
@@ -499,6 +507,53 @@ class F1atbOptionsFlow(_WaterHeaterSteps, OptionsFlow):
             sel.EntitySelectorConfig(domain=["binary_sensor", "input_boolean", "switch"])
         )
         return self.async_show_form(step_id="offpeak", data_schema=vol.Schema(schema))
+
+    async def async_step_tank(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ballon et hygiène (v1.2.0) : caractéristiques du ballon, minimum quotidien, cible solaire."""
+        cur = {**self.config_entry.data, **self.config_entry.options}
+        has_probe = self.config_entry.data.get(CONF_TEMP_SOURCE, "none") != "none"
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            merged = {**cur, **user_input}
+            safety = float(merged.get(CONF_SAFETY_TEMP) or DEFAULT_SAFETY_TEMP)
+            thermo = float(user_input[CONF_THERMOSTAT_MAX]) if user_input.get(CONF_THERMOSTAT_MAX) else None
+            min_c = float(merged.get(CONF_HYGIENE_MIN) or H.DEFAULT_MIN_C)
+            solar = float(merged.get(CONF_SOLAR_TARGET) or H.DEFAULT_SOLAR_TARGET)
+            mixer = bool(merged.get(CONF_MIXER))
+            if not H.target_ok(min_c, thermo, safety):
+                errors[CONF_HYGIENE_MIN] = "target_too_high"
+            elif solar < min_c:
+                errors[CONF_SOLAR_TARGET] = "solar_below_min"
+            elif not mixer and solar > H.MAX_SOLAR_NO_MIXER:
+                errors[CONF_SOLAR_TARGET] = "solar_needs_mixer"
+            elif not H.target_ok(solar, thermo, safety):
+                errors[CONF_SOLAR_TARGET] = "target_too_high"
+            if not errors:
+                opts = dict(self.config_entry.options)
+                opts.pop(CONF_VOLUME, None)
+                opts.pop(CONF_THERMOSTAT_MAX, None)
+                opts.update({k: v for k, v in user_input.items() if v not in (None, "")})
+                return self.async_create_entry(title="", data=opts)
+        src = {**cur, **(user_input or {})}
+        schema: dict = {}
+        if has_probe:
+            schema[vol.Required(CONF_HYGIENE, default=src.get(CONF_HYGIENE, True))] = sel.BooleanSelector()
+        schema[vol.Optional(CONF_VOLUME, description={"suggested_value": src.get(CONF_VOLUME)})] = _number(30, 1000, 10, "L")
+        schema[vol.Required(CONF_PROBE_POSITION, default=src.get(CONF_PROBE_POSITION, "unknown"))] = _select(
+            H.PROBE_POSITIONS, CONF_PROBE_POSITION
+        )
+        schema[vol.Optional(CONF_THERMOSTAT_MAX, description={"suggested_value": src.get(CONF_THERMOSTAT_MAX)})] = _number(
+            40, 85, 1, "°C"
+        )
+        schema[vol.Required(CONF_MIXER, default=src.get(CONF_MIXER, False))] = sel.BooleanSelector()
+        if has_probe:
+            schema[vol.Required(CONF_HYGIENE_MIN, default=src.get(CONF_HYGIENE_MIN, H.DEFAULT_MIN_C))] = _number(
+                H.MIN_MIN_C, H.MAX_MIN_C, 1, "°C"
+            )
+            schema[vol.Required(CONF_SOLAR_TARGET, default=src.get(CONF_SOLAR_TARGET, H.DEFAULT_SOLAR_TARGET))] = _number(
+                50, 82, 1, "°C"
+            )
+        return self.async_show_form(step_id="tank", data_schema=vol.Schema(schema), errors=errors)
 
     async def async_step_advanced(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         cur = {**self.config_entry.data, **self.config_entry.options}

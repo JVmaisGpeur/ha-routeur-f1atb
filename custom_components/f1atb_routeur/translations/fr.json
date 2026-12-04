@@ -125,6 +125,7 @@
         "menu_options": {
           "output": "Chauffe-eau (sortie, température, puissance)",
           "offpeak": "Heures creuses et consigne",
+          "tank": "Ballon et hygiène",
           "advanced": "Avancé"
         }
       },
@@ -229,7 +230,33 @@
           "force_api": "Laissez « Détection automatique ». À n'utiliser que si la détection échoue.",
           "safety_temperature": "Au-delà, plus aucune marche forcée n'est envoyée."
         }
+      },
+      "tank": {
+        "title": "Ballon et hygiène",
+        "description": "L'intégration aide à tenir des températures ; elle ne garantit jamais l'absence de bactéries. Chaque jour, le minimum doit être tenu 10 min d'une heure limite à la suivante, par n'importe quel moyen (soleil compris) ; sinon, rattrapage aux heures creuses, jamais au prix fort automatiquement. À partir de 400 L, la règle de ces ballons est 55 °C en permanence à la sortie, ou une montée suffisante chaque jour. Toute cible reste 3 °C sous la température de sécurité et sous le thermostat ; l'intégration ne change jamais le thermostat.",
+        "data": {
+          "hygiene_enabled": "Suivre l'hygiène du ballon",
+          "tank_volume": "Volume du ballon",
+          "probe_position": "Position de la sonde",
+          "thermostat_max": "Température maximale du thermostat",
+          "mixer": "Mitigeur thermostatique (robinets ou sortie du ballon)",
+          "hygiene_min_temperature": "Minimum quotidien (tenu 10 min)",
+          "solar_target": "Cible solaire"
+        },
+        "data_description": {
+          "tank_volume": "Sert à estimer la durée de chauffe. Inconnu : le rattrapage part dès le début des heures creuses.",
+          "probe_position": "Affichée en avertissement ; aucune correction n'est inventée. Une sonde basse lit l'eau la plus froide.",
+          "thermostat_max": "Facultatif. Une cible au-delà du thermostat moins 3 °C est refusée.",
+          "mixer": "Sans mitigeur, la cible solaire reste à 55 °C et un avertissement rappelle le risque de brûlure.",
+          "hygiene_min_temperature": "55 °C par prudence ; 50 °C au moins (seuil réglementaire des ballons de moins de 400 L).",
+          "solar_target": "Le surplus solaire s'arrête à cette température et reprend sous cible moins hystérésis. 55 °C sans mitigeur, plus avec."
+        }
       }
+    },
+    "error": {
+      "target_too_high": "Trop haut : une cible doit rester 3 °C sous la température de sécurité et sous le thermostat.",
+      "solar_below_min": "La cible solaire ne peut pas être sous le minimum quotidien.",
+      "solar_needs_mixer": "Au-delà de 55 °C, un mitigeur thermostatique est nécessaire (risque de brûlure)."
     }
   },
   "selector": {
@@ -268,6 +295,15 @@
         "solar_guarantee": "Solaire + garantie",
         "forced": "Marche forcée"
       }
+    },
+    "probe_position": {
+      "options": {
+        "unknown": "Inconnue",
+        "top": "En haut",
+        "middle": "Au milieu",
+        "bottom": "En bas",
+        "outlet": "À la sortie d'eau chaude"
+      }
     }
   },
   "entity": {
@@ -284,7 +320,9 @@
           "blocked": "Bloqué par un pilote",
           "hot": "Ballon chaud",
           "idle": "Ne chauffe pas",
-          "safety": "Sécurité température"
+          "safety": "Sécurité température",
+          "hygiene": "Chauffe d'hygiène",
+          "solar_target": "Cible solaire atteinte"
         }
       },
       "routed_power": {
@@ -336,6 +374,17 @@
       },
       "probe_temperature": {
         "name": "Sonde {name}"
+      },
+      "hygiene_state": {
+        "name": "Hygiène du ballon",
+        "state": {
+          "ok": "Minimum tenu",
+          "due": "À faire",
+          "heating": "Chauffe d'hygiène",
+          "missed": "Manquée",
+          "unknown": "Inconnue",
+          "off": "Non suivie"
+        }
       }
     },
     "binary_sensor": {
@@ -350,6 +399,9 @@
       },
       "thermostat_open": {
         "name": "Thermostat coupé"
+      },
+      "hygiene_due": {
+        "name": "Hygiène à faire"
       }
     },
     "select": {
@@ -378,6 +430,9 @@
     "button": {
       "calibrate": {
         "name": "Calibrer la puissance"
+      },
+      "heat_now": {
+        "name": "Chauffer maintenant"
       }
     },
     "switch": {
@@ -416,12 +471,19 @@
     },
     "control_disabled": {
       "message": "Le pilotage du routeur est désactivé (interrupteur « Piloter le routeur » à l'arrêt : affichage seulement)."
+    },
+    "mode_off": {
+      "message": "Le mode « Arrêt » est choisi : rien n'est forcé. Choisissez un autre mode pour chauffer."
     }
   },
   "issues": {
     "untested_firmware": {
       "title": "Firmware {version} non vérifié – {name}",
       "description": "Le routeur {name} utilise le firmware {version}, qui n'a pas encore été vérifié avec cette intégration. Les mesures et le planning restent lisibles, mais aucun forçage n'est envoyé.\n\nOuvrez un ticket sur GitHub (JVmaisGpeur/ha-routeur-f1atb) en joignant les diagnostics de l'appareil (les mots de passe y sont masqués)."
+    },
+    "hygiene_planning": {
+      "title": "Le planning du routeur ne garantit pas {minimum} °C la nuit",
+      "description": "Aucune plage ON du planning, pendant les heures creuses, ne chauffe jusqu'à {minimum} °C. Tant que Home Assistant fonctionne, l'intégration fait elle-même le rattrapage d'hygiène ; si Home Assistant s'arrête, le routeur suit seul son planning.\n\nPour un secours sans Home Assistant, ajoutez dans le planning du routeur une plage ON en heures creuses avec une condition de température d'au moins {minimum} °C. L'intégration n'écrit jamais le planning."
     }
   },
   "services": {

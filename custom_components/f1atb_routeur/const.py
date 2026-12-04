@@ -31,6 +31,14 @@ CONF_SAFETY_TEMP = "safety_temperature"
 CONF_MAX_MANUAL_MIN = "max_manual_minutes"
 CONF_ALLOW_EXTERNAL = "allow_external_control"
 CONF_FORCE_API = "force_api"  # "auto" | "json" | "text" (secours si la détection échoue)
+# --- ballon et hygiène (v1.2.0)
+CONF_HYGIENE = "hygiene_enabled"
+CONF_VOLUME = "tank_volume"
+CONF_PROBE_POSITION = "probe_position"
+CONF_THERMOSTAT_MAX = "thermostat_max"
+CONF_MIXER = "mixer"
+CONF_HYGIENE_MIN = "hygiene_min_temperature"
+CONF_SOLAR_TARGET = "solar_target"
 
 DEFAULT_SCAN_INTERVAL = 5
 DEFAULT_TARGET_TEMP = 55.0
@@ -71,5 +79,6 @@ THERMO_HOLD_S = 120
 EVENT_TARGET_MISSED = f"{DOMAIN}_target_missed"
 EVENT_EXTERNAL_EXPIRED = f"{DOMAIN}_external_control_expired"
 EVENT_THERMOSTAT = f"{DOMAIN}_thermostat_open"
+EVENT_HYGIENE_MISSED = f"{DOMAIN}_hygiene_missed"
 
 STORAGE_VERSION = 1

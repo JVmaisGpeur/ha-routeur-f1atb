@@ -82,4 +82,34 @@ states["x.ecs_status"] = { state: "waiting_surplus", attributes: { slot_end: "20
 [card, html] = render({ show_tiles: true, show_controls: true, show_planning: true });
 check(html, ["Waiting for solar surplus", "Control the router", "What should the water heater do?", "Router schedule", "Device settings"], "anglais");
 if (/sinus|forme d'onde/i.test(html)) fail("forme d'onde encore affichée");
-console.log("carte ok : 8 scénarios");
+
+// 9. Ballon et hygiène (v1.2.0) : bloc affiché dès que l'entité existe, bouton « i », chauffer maintenant.
+hass.language = "fr";
+for (const k of ["hygiene_state", "heat_now"]) { const id = `x.ecs_${k}`; entities[id] = ent(id, k); }
+const today = new Date(); today.setHours(4, 50, 0, 0);
+const dl = new Date(); dl.setHours(6, 0, 0, 0);
+states["x.ecs_hygiene_state"] = { state: "ok", last_updated: "t", attributes: { minimum: 55, hold_minutes: 10, done_at: today.toISOString(),
+  deadline: dl.toISOString(), solar_target: 55, volume: 150, probe_position: "bottom", mixer: false, absence_due: false } };
+states["x.ecs_heat_now"] = { state: "unknown", attributes: {} };
+[card, html] = render({});
+check(html, ["Ballon et hygiène", "Minimum de 55 °C tenu aujourd'hui à", "Cible solaire 55 °C", "150 L", "sonde en bas", "sans mitigeur", "Modifier", 'data-info="hygiene"'], "hygiène ok");
+none(html, ['data-act="heat_now"', "Limites de la sonde"], "hygiène ok");
+card._open.hygiene = true; card._render(); html = norm(card.shadowRoot.innerHTML);
+check(html, ["Limites de la sonde", "ne garantit pas l'absence de bactéries", "Brûlures"], "bouton i déplié");
+states["x.ecs_hygiene_state"] = { state: "due", last_updated: "t2", attributes: { ...states["x.ecs_hygiene_state"].attributes, done_at: null,
+  planned_start: today.toISOString(), absence_due: true, large_tank: true } };
+[card, html] = render({});
+check(html, ["À faire avant", "Rattrapage aux heures creuses, au plus tard à", "montée à 60 °C pendant 60 min", 'data-act="heat_now"', "400 L ou plus"], "hygiène à faire");
+[card, html] = render({ show_hygiene: false });
+none(html, ["Ballon et hygiène"], "bloc hygiène masqué");
+states["x.ecs_control_enabled"].state = "off";
+[card, html] = render({});
+none(html, ['data-act="heat_now"'], "affichage seul : pas de bouton chauffer");
+states["x.ecs_control_enabled"].state = "on";
+states["x.ecs_status"] = { state: "solar_target", attributes: { temperature: 55.2 } };
+[card, html] = render({});
+check(html, ["Cible solaire atteinte", "le surplus repart vers les batteries ou le réseau", 'data-info="status"'], "cible solaire");
+hass.language = "en";
+[card, html] = render({});
+check(html, ["Water heater and hygiene", "Solar target reached", "To do before"], "hygiène en anglais");
+console.log("carte ok : 9 scénarios");

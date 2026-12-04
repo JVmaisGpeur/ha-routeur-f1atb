@@ -1,13 +1,15 @@
 /*
- * Carte Lovelace « Routeur F1ATB » (ha-routeur-f1atb v1.1.0) – bilingue FR/EN.
+ * Carte Lovelace « Routeur F1ATB » (ha-routeur-f1atb v1.2.0) – bilingue FR/EN.
  * type: custom:f1atb-routeur-card
  * entity: select.<routeur>_mode          (sélecteur de mode de l'intégration)
  * Blocs facultatifs (masqués par défaut) : show_tiles, show_controls, show_planning
+ * Bloc « Ballon et hygiène » : affiché dès que le routeur a une sonde (show_hygiene: false pour le masquer)
+ * Chaque bloc a un bouton « i » qui déplie une explication.
  * Toujours affichés : en-tête, interrupteur Piloter / Affichage seulement, phrase d'état.
  */
-const CARD_VERSION = "1.1.0";
+const CARD_VERSION = "1.2.0";
 const DOMAIN = "f1atb_routeur";
-const BLOCKS = ["show_tiles", "show_controls", "show_planning"];
+const BLOCKS = ["show_tiles", "show_controls", "show_planning", "show_hygiene"];
 
 const T = {
   fr: {
@@ -29,7 +31,29 @@ const T = {
       hot: ["Ballon chaud, ne chauffe plus", "{tempOrThermo}"],
       idle: ["Ne chauffe pas", "Plage OFF du routeur{slotEnd}"],
       safety: ["Sécurité : eau trop chaude", "{tempTxt}plus aucune marche forcée"],
+      hygiene: ["Chauffe d'hygiène", "{tempTxt}{power} W envoyés au ballon"],
+      solar_target: ["Cible solaire atteinte", "{tempTxt}le surplus repart vers les batteries ou le réseau"],
     },
+    hyg: {
+      title: "Ballon et hygiène", heat: "Chauffer maintenant", edit: "Modifier",
+      ok: "Minimum de {min} °C tenu {day} à {time}", today: "aujourd'hui", yesterday: "hier",
+      due: "À faire avant {deadline}", planned: "Rattrapage aux heures creuses, au plus tard à {start}",
+      heating: "Chauffe en cours : {min} °C à tenir {hold} min", missed: "Minimum manqué : rattrapage aux prochaines heures creuses",
+      unknown: "Sonde muette ou figée : hygiène non suivie, rien n'est forcé à l'aveugle", off: "Suivi de l'hygiène désactivé",
+      absence: "Retour d'absence : montée à 60 °C pendant 60 min à faire", solar: "Cible solaire {t} °C",
+      volume: "{v} L", probe: { unknown: "position de la sonde inconnue", top: "sonde en haut", middle: "sonde au milieu", bottom: "sonde en bas", outlet: "sonde à la sortie" },
+      mixer: "mitigeur", no_mixer: "sans mitigeur",
+      large: "Ballon de 400 L ou plus : la règle est 55 °C en permanence à la sortie, ou une montée suffisante chaque jour.",
+    },
+    info: {
+      status: "Ce que fait le routeur en ce moment. Les forçages durent 30 min et sont renouvelés : si Home Assistant s'arrête, le routeur reprend seul son planning.",
+      tiles: "Puissance envoyée au ballon, et énergie du jour : la part « solaire » est gratuite, la part « réseau » vient des plages ON et des rattrapages.",
+      controls: "Le mode choisi s'applique tant qu'aucun pilote (ex. Chef d'orchestre) n'a la main. « Chauffer maintenant » va jusqu'à la vraie consigne, même aux heures pleines : c'est vous qui le demandez.",
+      planning: "Le planning est réglé dans le routeur lui-même ; l'intégration le lit mais ne l'écrit jamais.",
+      hygiene: "Chaque jour, le minimum doit être tenu 10 min d'une heure limite à la suivante, soleil compris ; sinon, rattrapage aux heures creuses, jamais au prix fort automatiquement. Limites de la sonde : elle mesure un seul point ; une sonde basse lit l'eau la plus froide. Brûlures : au-delà de 50 °C, l'eau brûle vite, un mitigeur thermostatique protège. Personnes fragiles : demandez conseil à un professionnel de santé. Absence de plus de 7 jours : montée à 60 °C pendant 60 min, puis laisser couler chaque robinet. L'intégration aide à tenir des températures ; elle ne garantit pas l'absence de bactéries.",
+    },
+    info_btn: "Plus d'informations",
+    today_lbl: "Aujourd'hui",
     until: " · jusqu'à ", slot_until: " jusqu'à ", now_temp: "{t} °C maintenant · ", hot_target: "ballon chaud",
     thermo: "Le thermostat a coupé", display_line: "Affichage seulement : aucune commande n'est envoyée.",
     to_ball: "VERS LE BALLON", now: "en ce moment", measured: "mesurée", estimated: "estimée",
@@ -64,7 +88,29 @@ const T = {
       hot: ["Tank hot, not heating", "{tempOrThermo}"],
       idle: ["Not heating", "Router OFF slot{slotEnd}"],
       safety: ["Safety: water too hot", "{tempTxt}no more forced-on"],
+      hygiene: ["Hygiene heating", "{tempTxt}{power} W sent to the tank"],
+      solar_target: ["Solar target reached", "{tempTxt}surplus goes back to the batteries or the grid"],
     },
+    hyg: {
+      title: "Water heater and hygiene", heat: "Heat now", edit: "Edit",
+      ok: "{min} °C minimum held {day} at {time}", today: "today", yesterday: "yesterday",
+      due: "To do before {deadline}", planned: "Off-peak catch-up, starting at {start} at the latest",
+      heating: "Heating: {min} °C to hold for {hold} min", missed: "Minimum missed: catch-up at the next off-peak hours",
+      unknown: "Probe silent or frozen: hygiene not tracked, nothing forced blindly", off: "Hygiene tracking disabled",
+      absence: "Back from absence: 60 °C for 60 min to do", solar: "Solar target {t} °C",
+      volume: "{v} L", probe: { unknown: "probe position unknown", top: "probe at the top", middle: "probe in the middle", bottom: "probe at the bottom", outlet: "probe at the outlet" },
+      mixer: "mixing valve", no_mixer: "no mixing valve",
+      large: "Tank of 400 L or more: the rule is 55 °C permanently at the outlet, or a sufficient daily rise.",
+    },
+    info: {
+      status: "What the router is doing right now. Forcing lasts 30 min and is renewed: if Home Assistant stops, the router follows its own schedule again.",
+      tiles: "Power sent to the tank, and today's energy: the solar part is free, the grid part comes from ON slots and catch-ups.",
+      controls: "The selected mode applies while no controller (e.g. Chef d'orchestre) is in charge. “Heat now” goes up to the real target, even at peak hours: you asked for it.",
+      planning: "The schedule is set in the router itself; the integration reads it but never writes it.",
+      hygiene: "Every day the minimum must be held for 10 min between one deadline and the next, sun included; otherwise an off-peak catch-up runs, never automatically at peak price. Probe limits: it measures one point; a bottom probe reads the coldest water. Scalds: above 50 °C water burns quickly, a thermostatic mixing valve protects. Vulnerable people: ask a health professional. Absence over 7 days: 60 °C for 60 min, then run each tap. The integration helps hold temperatures; it does not guarantee the absence of bacteria.",
+    },
+    info_btn: "More information",
+    today_lbl: "Today",
     until: " · until ", slot_until: " until ", now_temp: "{t} °C now · ", hot_target: "tank hot",
     thermo: "The thermostat cut off", display_line: "Display only: no command is sent.",
     to_ball: "TO THE TANK", now: "right now", measured: "measured", estimated: "estimated",
@@ -87,6 +133,7 @@ const COLORS = {
   boost: ["#e5604d", "#241817", "#5a2f29"], forced: ["#e5604d", "#241817", "#5a2f29"], off: ["#a7b0bd", "#1b212d", "#2f3848"],
   blocked: ["#8fb6ff", "#17203a", "#3a4a6b"], hot: ["#3fb67a", "#14211b", "#285a40"], idle: ["#a7b0bd", "#1b212d", "#2f3848"],
   safety: ["#e5604d", "#241817", "#5a2f29"], offline: ["#e5604d", "#1b212d", "#5a2f29"],
+  hygiene: ["#e5604d", "#241817", "#5a2f29"], solar_target: ["#3fb67a", "#14211b", "#285a40"],
 };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -108,6 +155,7 @@ class F1atbRouteurCard extends HTMLElement {
     this._config = { ...config };
     this._sig = null;
     this._dur = this._dur || 60;
+    this._open = this._open || {};
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
   }
 
@@ -117,7 +165,7 @@ class F1atbRouteurCard extends HTMLElement {
 
   static getStubConfig(hass) {
     const sel = Object.values(hass.entities || {}).find((e) => e.platform === DOMAIN && e.translation_key === "operating_mode");
-    return { entity: sel ? sel.entity_id : "" };
+    return { entity: sel ? sel.entity_id : "", show_hygiene: true };
   }
 
   getCardSize() {
@@ -207,11 +255,58 @@ class F1atbRouteurCard extends HTMLElement {
     html += this._status(t, key, info, displayOnly);
     if (c.show_tiles) html += this._tiles(t);
     if (c.show_controls && !displayOnly && !readOnly && online) html += this._controls(t, modeVal, info);
+    if (c.show_hygiene !== false && this._st("hygiene_state")) html += this._hygiene(t, displayOnly || readOnly || !online);
     if (c.show_planning) html += this._planning(t, dev);
     html += `<div class="foot"><a href="#" data-nav="/config/devices/device/${esc(this._deviceId)}">${t.settings}</a></div>`;
     html += `</div></ha-card>`;
     this.shadowRoot.innerHTML = STYLE + html;
     this._bind();
+  }
+
+  _ibtn(t, id) {
+    return `<button class="ibtn" data-info="${id}" aria-expanded="${!!this._open[id]}" aria-label="${esc(t.info_btn)}">i</button>`;
+  }
+
+  _itext(t, id) {
+    return this._open[id] ? `<div class="itext">${esc(t.info[id])}</div>` : "";
+  }
+
+  _hygiene(t, noAction) {
+    const st = this._st("hygiene_state");
+    const a = st.attributes || {};
+    const h = t.hyg;
+    const state = st.state;
+    const lines = [];
+    if (state === "ok" && a.done_at) {
+      const done = new Date(a.done_at);
+      const day = done.toDateString() === new Date().toDateString() ? h.today : h.yesterday;
+      lines.push(fill(h.ok, { min: num(a.minimum, 0), day, time: hhmm(a.done_at) }));
+    } else if (state === "heating") {
+      lines.push(fill(h.heating, { min: num(a.minimum, 0), hold: a.hold_minutes || 10 }));
+    } else if (state === "due" || state === "missed") {
+      lines.push(state === "missed" ? h.missed : fill(h.due, { deadline: hhmm(a.deadline) }));
+      if (a.planned_start) lines.push(fill(h.planned, { start: hhmm(a.planned_start) }));
+    } else if (state === "unknown") {
+      lines.push(h.unknown);
+    } else if (state === "off") {
+      lines.push(h.off);
+    }
+    if (a.absence_due) lines.push(h.absence);
+    const facts = [fill(h.solar, { t: num(a.solar_target, 0) })];
+    if (has(a.volume)) facts.push(fill(h.volume, { v: num(a.volume, 0) }));
+    facts.push(h.probe[a.probe_position] || h.probe.unknown);
+    facts.push(a.mixer ? h.mixer : h.no_mixer);
+    const needs = !noAction && (["due", "missed"].includes(state) || a.absence_due);
+    const label = (this._hass.states[this._ents.hygiene_state] && this._hass.formatEntityState)
+      ? this._hass.formatEntityState(st) : state;
+    return `<div class="block"><div class="row"><div class="h">${esc(h.title)}</div>
+      <div class="row"><span class="hchip h-${esc(state)}">${esc(label)}</span>${this._ibtn(t, "hygiene")}</div></div>
+      ${lines.map((l) => `<div class="hline">${esc(l)}</div>`).join("")}
+      <div class="muted small">${esc(facts.join(" · "))}</div>
+      ${a.large_tank ? `<div class="muted small">${esc(h.large)}</div>` : ""}
+      ${this._itext(t, "hygiene")}
+      <div class="row">${needs && this._ents.heat_now ? `<button class="heat small-heat" data-act="heat_now"><span class="mlabel">${esc(h.heat)}</span></button>` : "<span></span>"}
+      <a href="#" data-nav="/config/integrations/integration/${DOMAIN}">${esc(h.edit)}</a></div></div>`;
   }
 
   _status(t, key, a, displayOnly) {
@@ -231,8 +326,8 @@ class F1atbRouteurCard extends HTMLElement {
     if (key === "blocked" && !a.reason) vars.untilTxt = vars.untilTxt.replace(/^ · /, "");
     return `<div class="status" style="background:${bg};border-color:${border}">
       <span class="sdot" style="background:${color}"></span>
-      <div><div class="stitle">${esc(fill(tpl[0], vars))}</div><div class="ssub">${esc(fill(tpl[1], vars))}</div>
-      ${displayOnly ? `<div class="ssub">${esc(t.display_line)}</div>` : ""}</div></div>`;
+      <div class="grow"><div class="stitle">${esc(fill(tpl[0], vars))}</div><div class="ssub">${esc(fill(tpl[1], vars))}</div>
+      ${displayOnly ? `<div class="ssub">${esc(t.display_line)}</div>` : ""}${this._itext(t, "status")}</div>${this._ibtn(t, "status")}</div>`;
   }
 
   _tiles(t) {
@@ -240,7 +335,7 @@ class F1atbRouteurCard extends HTMLElement {
     const today = parseFloat(this._st("routed_energy_today")?.state);
     const grid = parseFloat(this._st("grid_energy_today")?.state);
     const solar = Number.isFinite(today) ? Math.max(0, today - (Number.isFinite(grid) ? grid : 0)) : NaN;
-    return `<div class="tiles">
+    return `<div class="row"><div class="h">${t.today_lbl}</div>${this._ibtn(t, "tiles")}</div>${this._itext(t, "tiles")}<div class="tiles">
       <div class="tile"><div class="lbl">${t.to_ball}</div><div class="val">${num(p?.state, 0)} <span>W</span></div><div class="muted small">${p?.attributes?.measured ? t.measured : t.now}</div></div>
       <div class="tile"><div class="lbl">${t.solar_today}</div><div class="val">${num(solar, 1)} <span>kWh</span></div><div class="muted small">${t.free}</div></div>
       <div class="tile"><div class="lbl">${t.grid_today}</div><div class="val">${num(grid, 1)} <span>kWh</span></div><div class="muted small">${t.grid_sub}</div></div></div>`;
@@ -272,8 +367,8 @@ class F1atbRouteurCard extends HTMLElement {
     const statusKey = this._st("status")?.state;
     const running = !locked && (statusKey === "boost" || userMode === "forced");
     const targetTxt = has(a.temperature) ? `${num(a.target, 1)} °C` : t.hot_target;
-    return `<div class="block"><div class="row"><div class="h">${t.what}</div>${locked ? `<span class="blue small">${t.piloted}</span>` : ""}</div>
-      <div class="grid2">${btns}</div>${extra}
+    return `<div class="block"><div class="row"><div class="h">${t.what}</div><div class="row">${locked ? `<span class="blue small">${t.piloted}</span>` : ""}${this._ibtn(t, "controls")}</div></div>
+      ${this._itext(t, "controls")}<div class="grid2">${btns}</div>${extra}
       ${locked ? `<div class="muted small">${esc(fill(t.locked_help, { controller: a.controller || "" }))}</div>` : ""}</div>
       <div class="block">
       <button class="heat" data-act="boost" ${locked ? "disabled" : ""}><span class="mlabel">${esc(fill(t.heat_now, { targetTxt }))}</span><span class="msub">${t.heat_sub}</span></button>
@@ -304,7 +399,8 @@ class F1atbRouteurCard extends HTMLElement {
     const list = slots.filter((s) => s.kind !== "off").map((s) => `<div class="slot"><span class="sq" style="background:${colors[s.kind]}"></span>
       <span class="hrs">${esc(s.start)} – ${esc(s.end)}</span><span class="muted">${esc(describe(s))}${s.kind === "route" && has(s.threshold_w) ? ` <span class="faint">· ${esc(fill(t.threshold, { w: s.threshold_w }))}</span>` : ""}</span></div>`).join("");
     const url = dev.configuration_url ? `${dev.configuration_url.replace(/\/$/, "")}/Actions` : null;
-    return `<div class="block"><div class="row"><div class="h">${t.planning}</div><div class="muted small">${t.set_in_router}</div></div>
+    return `<div class="block"><div class="row"><div class="h">${t.planning}</div><div class="row"><div class="muted small">${t.set_in_router}</div>${this._ibtn(t, "planning")}</div></div>
+      ${this._itext(t, "planning")}
       <div class="frise">${seg}<div class="nowline" style="left:${(nowMin / 1440) * 100}%"></div></div>
       <div class="ticks"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div>
       <div class="slots">${list}<div class="slot"><span class="sq" style="background:#3b4556"></span><span class="hrs">${t.rest}</span><span class="muted">${t.slot_off}</span></div></div>
@@ -344,8 +440,13 @@ class F1atbRouteurCard extends HTMLElement {
         if (this._ents.force_opening) this._call("number", "set_value", { entity_id: this._ents.force_opening, value: parseInt(fo.value, 10) });
       });
     }
+    root.querySelectorAll("[data-info]").forEach((b) => b.addEventListener("click", () => {
+      this._open[b.dataset.info] = !this._open[b.dataset.info];
+      this._render();
+    }));
     root.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.act === "boost") this._call(DOMAIN, "boost", { device_id: dev });
+      if (b.dataset.act === "heat_now" && this._ents.heat_now) this._call("button", "press", { entity_id: this._ents.heat_now });
       if (b.dataset.act === "stop") {
         this._call(DOMAIN, "cancel_boost", { device_id: dev });
         const mode = this._st("operating_mode");
@@ -417,6 +518,14 @@ const STYLE = `<style>
   .hrs { width: 104px; color: #d5dbe4; flex-shrink: 0; }
   .foot { display: flex; justify-content: flex-end; font-size: 12px; }
   a { color: #8fb6ff; }
+  .ibtn { width: 28px; height: 28px; min-width: 28px; border-radius: 14px; border: 1px solid #3a4454; background: transparent; color: #b9d0ff; font-size: 13px; font-weight: 700; font-style: italic; font-family: Georgia, serif; }
+  .ibtn[aria-expanded="true"] { background: #1d2a44; }
+  .itext { font-size: 12.5px; line-height: 1.5; color: #c5ccd6; background: #121720; border: 1px solid #2f3848; border-radius: 10px; padding: 10px 12px; }
+  .hchip { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #1b212d; color: var(--mute); }
+  .hchip.h-ok { background: #14211b; color: #7fd6a6; } .hchip.h-due, .hchip.h-heating { background: #2a2416; color: #e3b341; }
+  .hchip.h-missed, .hchip.h-unknown { background: #241817; color: #ffb3a8; }
+  .hline { font-size: 14px; line-height: 1.45; }
+  .small-heat { min-height: 44px; padding: 8px 14px; }
 </style>`;
 
 class F1atbRouteurCardEditor extends HTMLElement {
@@ -435,8 +544,8 @@ class F1atbRouteurCardEditor extends HTMLElement {
     if (!this._hass || !this._config) return;
     const fr = (this._hass.locale?.language || this._hass.language || "fr").startsWith("fr");
     const labels = fr
-      ? { entity: "Routeur (sélecteur de mode)", show_tiles: "Tuiles (puissance, énergies du jour)", show_controls: "Commandes (mode, marche forcée, chauffer maintenant)", show_planning: "Planning du routeur" }
-      : { entity: "Router (mode selector)", show_tiles: "Tiles (power, today's energy)", show_controls: "Controls (mode, forced on, heat now)", show_planning: "Router schedule" };
+      ? { entity: "Routeur (sélecteur de mode)", show_tiles: "Tuiles (puissance, énergies du jour)", show_controls: "Commandes (mode, marche forcée, chauffer maintenant)", show_planning: "Planning du routeur", show_hygiene: "Ballon et hygiène" }
+      : { entity: "Router (mode selector)", show_tiles: "Tiles (power, today's energy)", show_controls: "Controls (mode, forced on, heat now)", show_planning: "Router schedule", show_hygiene: "Water heater and hygiene" };
     if (!this._form) {
       this._form = document.createElement("ha-form");
       this._form.addEventListener("value-changed", (ev) => {
@@ -451,7 +560,7 @@ class F1atbRouteurCardEditor extends HTMLElement {
       ...BLOCKS.map((b) => ({ name: b, selector: { boolean: {} } })),
     ];
     this._form.computeLabel = (s) => labels[s.name] || s.name;
-    this._form.data = this._config;
+    this._form.data = { show_hygiene: true, ...this._config };
   }
 }
 

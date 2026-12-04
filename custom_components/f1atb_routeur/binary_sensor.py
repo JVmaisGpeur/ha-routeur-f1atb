@@ -20,6 +20,8 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddE
             F1atbFlag(c, "thermostat_open", lambda d, co: bool(d.get("thermostat_open")), None),
         ]
     )
+    if c.has_probe:
+        async_add_entities([F1atbHygieneDue(c)])
 
 
 class F1atbConnected(F1atbEntity, BinarySensorEntity):
@@ -36,6 +38,25 @@ class F1atbConnected(F1atbEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return bool(self.coordinator.last_update_success)
+
+
+class F1atbHygieneDue(F1atbEntity, BinarySensorEntity):
+    """H6 : hygiène à faire (minimum du jour pas encore tenu, ou montée d'absence).
+
+    Indisponible tant que l'état n'est pas connu (suivi désactivé, sonde muette ou figée) :
+    le Chef d'orchestre reprend alors sa propre alerte (C10)."""
+
+    def __init__(self, coordinator: F1atbCoordinator) -> None:
+        super().__init__(coordinator, "hygiene_due")
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool((self.data.get("hygiene") or {}).get("known"))
+
+    @property
+    def is_on(self) -> bool:
+        hyg = self.data.get("hygiene") or {}
+        return bool(hyg.get("due") or (hyg.get("known") and self.coordinator.hyg.absence_due))
 
 
 class F1atbFlag(F1atbEntity, BinarySensorEntity):
