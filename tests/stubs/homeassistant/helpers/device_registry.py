@@ -1,4 +1,5 @@
 class _Reg:
-    def async_get_device(self, identifiers=None): return None
+    pass
 def async_get(hass): return _Reg()
+def async_entries_for_config_entry(registry, config_entry_id): return []
 def format_mac(m): return m.lower()

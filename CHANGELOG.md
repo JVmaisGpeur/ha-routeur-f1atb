@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 – compatibilité Home Assistant 2026.12 / Home Assistant 2026.12 compatibility
+- **Compatibilité** : plus d'avertissement sur `async_get_device` dans le journal de Home Assistant 2026.12. Le routeur est retrouvé parmi les appareils de sa propre entrée de configuration (les identifiants d'appareil ne sont plus uniques d'une entrée à l'autre). Sans ce correctif, les événements du routeur auraient perdu leur `device_id` avec Home Assistant 2027.8. Aucun changement de comportement. / No more `async_get_device` deprecation warning on Home Assistant 2026.12 (removal in 2027.8); the device is looked up among its own config entry's devices; no behaviour change.
+- Le test de compatibilité signale désormais tout appel à `async_get_device`. / The compatibility test now flags any `async_get_device` call.
+
 ## 1.2.0 – hygiène du ballon / water heater hygiene
 - **Hygiène du ballon** (fonction autonome, avec ou sans Chef d'orchestre) : minimum quotidien (55 °C par défaut, 50 à 60 °C) tenu 10 min d'une heure limite à la suivante, soleil compris ; sinon rattrapage en heures creuses, au plus tard à l'heure calculée d'après le volume et la puissance, jamais au prix fort automatiquement. Il passe avant un arrêt externe, jamais avant la sécurité, le thermostat ni le mode « Arrêt ». L'intégration aide à tenir des températures ; elle ne garantit pas l'absence de bactéries. / Daily hygiene minimum with off-peak catch-up, never automatically at peak price.
 - **Nouvelles entités** : capteur « Hygiène du ballon » (`ok`, `due`, `heating`, `missed`, `unknown`, `off`, registre de 90 jours), capteur binaire « Hygiène à faire », bouton « Chauffer maintenant ». Événement `f1atb_routeur_hygiene_missed`, une fois par jour au plus. / New hygiene sensor, binary sensor, “Heat now” button and event.

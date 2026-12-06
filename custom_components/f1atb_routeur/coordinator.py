@@ -1029,9 +1029,14 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
     def device_id(self) -> str | None:
         from homeassistant.helpers import device_registry as dr
 
+        # Recherche parmi les appareils de cette entrée : async_get_device(identifiers=...)
+        # est obsolète depuis HA 2026.12 (les identifiants ne sont plus uniques entre entrées).
+        ident = (DOMAIN, self.entry.unique_id or self.entry.entry_id)
         reg = dr.async_get(self.hass)
-        dev = reg.async_get_device(identifiers={(DOMAIN, self.entry.unique_id or self.entry.entry_id)})
-        return dev.id if dev else None
+        for dev in dr.async_entries_for_config_entry(reg, self.entry.entry_id):
+            if ident in dev.identifiers:
+                return dev.id
+        return None
 
     def _check_owner(self, key: str, controller: str | None, override: bool) -> None:
         ext = self.external

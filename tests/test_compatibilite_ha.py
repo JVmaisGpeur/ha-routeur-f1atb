@@ -4,7 +4,10 @@ Home Assistant 2026.12 signale (et retirera en 2027.10 / 2027.12) :
 - la lecture de ``DeviceEntry.config_entries`` : un appareil n'a plus qu'une
   entrée, ``config_entry_id`` ;
 - la modification d'un ``DeviceInfo`` comme un dictionnaire
-  (``info["sw_version"] = ...``) : ``DeviceInfo`` est devenu une dataclass.
+  (``info["sw_version"] = ...``) : ``DeviceInfo`` est devenu une dataclass ;
+- ``device_registry.async_get_device(identifiers=...)`` (retrait en 2027.8) :
+  les identifiants ne sont plus uniques d'une entrée de configuration à
+  l'autre, on cherche l'appareil parmi ceux de son entrée.
 
 Contrôle statique du code, sans Home Assistant installé :
 ``python tests/test_compatibilite_ha.py`` ou ``pytest``.
@@ -44,6 +47,9 @@ def problemes() -> list[str]:
             # x.config_entries où x n'est pas hass (hass.config_entries reste valable)
             if isinstance(n, ast.Attribute) and n.attr == "config_entries" and _nom_final(n.value) not in ("hass", "homeassistant"):
                 trouves.append(f"{nom}:{n.lineno} lit .config_entries sur un appareil (utiliser config_entry_id)")
+            # reg.async_get_device(...) : chercher par l'entrée de configuration
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "async_get_device":
+                trouves.append(f"{nom}:{n.lineno} appelle .async_get_device (utiliser async_entries_for_config_entry)")
             # info["cle"] = ... sur un DeviceInfo
             if isinstance(n, (ast.Assign, ast.AugAssign)):
                 cibles = n.targets if isinstance(n, ast.Assign) else [n.target]
