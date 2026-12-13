@@ -44,7 +44,7 @@ class F1atbHygieneDue(F1atbEntity, BinarySensorEntity):
     """H6 : hygiène à faire (minimum du jour pas encore tenu, ou montée d'absence).
 
     Indisponible tant que l'état n'est pas connu (suivi désactivé, sonde muette ou figée) :
-    le Chef d'orchestre reprend alors sa propre alerte (C10)."""
+    SEE reprend alors sa propre alerte (C10)."""
 
     def __init__(self, coordinator: F1atbCoordinator) -> None:
         super().__init__(coordinator, "hygiene_due")

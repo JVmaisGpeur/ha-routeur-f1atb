@@ -68,7 +68,7 @@ L'interrupteur **Piloter le routeur** (aussi sur la carte) choisit le rôle de H
 - **en marche** (par défaut) : l'intégration et les pilotes externes peuvent commander le routeur ;
 - **à l'arrêt, « Affichage seulement »** : l'intégration rend la main (elle annule une fois son propre forçage en cours), puis n'envoie plus rien. Mesures, planning et état restent affichés. Les services de commande sont refusés avec un message clair, et un pilote externe qui avait la main la perd.
 
-Le Chef d'orchestre énergie (ou tout autre pilote) lit cet interrupteur, clé `control_enabled`, pour savoir s'il peut commander le routeur.
+SEE (ou tout autre pilote) lit cet interrupteur, clé `control_enabled`, pour savoir s'il peut commander le routeur.
 
 ## Modes
 
@@ -92,7 +92,7 @@ L'intégration aide à tenir des températures ; **elle ne garantit jamais l'abs
 
 - **Minimum quotidien** tenu 10 min de suite d'une heure limite à la suivante, par n'importe quel moyen (soleil compris), mesures continues à l'appui (un trou de plus de 5 min remet la durée à zéro).
 - **Rattrapage** en heures creuses seulement, au plus tard à : heure limite − durée de chauffe − 10 min − 30 min de marge. Durée de chauffe = volume × 1,163 Wh × écart ÷ puissance, jamais moins que la plus longue mesurée à écart comparable ; volume inconnu : dès le début des heures creuses. Une fois lancé, il continue jusqu'au minimum tenu. **Jamais de chauffe automatique au prix fort.**
-- Il passe avant un arrêt externe (par exemple du Chef d'orchestre), jamais avant la sécurité, le thermostat, le mode « Arrêt » ni « Affichage seulement ».
+- Il passe avant un arrêt externe (par exemple de SEE), jamais avant la sécurité, le thermostat, le mode « Arrêt » ni « Affichage seulement ».
 - **Sonde muette** (10 min) **ou figée** (20 min de pleine chauffe sans bouger) : état « inconnu », alerte, rien n'est forcé à l'aveugle, un arrêt externe est levé pour laisser le planning du routeur agir.
 - **Thermostat coupé avant la cible** : alerte « cible non atteignable », sans insister jusqu'à la prochaine heure limite.
 - **Absence** (mode « Arrêt » ou ballon sous 30 °C pendant plus de 7 jours) : montée à 60 °C pendant 60 min aux heures creuses suivantes ou avec « Chauffer maintenant », puis rappel de laisser couler les robinets (et du risque de brûlure sans mitigeur). Seul cas de montée à 60 °C.
@@ -117,7 +117,7 @@ L'intégration aide à tenir des températures ; **elle ne garantit jamais l'abs
 | `number` Ouverture si forcée (17.xx) | Ouverture pendant une marche forcée, enregistrée dans le routeur quand vous la changez |
 | `binary_sensor` Connecté, Ballon chaud, Rattrapage en cours, Thermostat coupé | |
 | `sensor` Hygiène du ballon | `ok`, `due`, `heating`, `missed`, `unknown`, `off` (attributs : minimum, dernier minimum, dernière montée, heure limite, départ prévu, énergie, raison, registre) |
-| `binary_sensor` Hygiène à faire | Indisponible tant que l'état est inconnu (le Chef d'orchestre reprend alors sa propre alerte) |
+| `binary_sensor` Hygiène à faire | Indisponible tant que l'état est inconnu (SEE reprend alors sa propre alerte) |
 | `button` Calibrer la puissance | Marche forcée de quelques secondes et mesure de l'écart au compteur |
 | `button` Chauffer maintenant | Jusqu'à la vraie consigne, au minimum d'hygiène tenu et, au retour d'une absence, à 60 °C pendant 60 min ; 4 h au plus (6 h pour une absence) ; refusé en mode « Arrêt » |
 
@@ -167,7 +167,7 @@ Un appel venant de l'utilisateur sur un réglage pris en main est refusé, sauf 
 
 ## Carte
 
-La carte `custom:f1atb-routeur-card` est chargée automatiquement. Ajoutez-la depuis le tableau de bord (« Routeur F1ATB »). Elle montre toujours le nom du routeur, l'interrupteur **Piloter / Affichage seulement** et une phrase qui dit ce que fait le chauffe-eau (« Chauffe avec le surplus solaire – 1 240 W envoyés au ballon jusqu'à 20:00 », « Bloqué par Chef d'orchestre énergie – Batteries prioritaires »…). Trois blocs facultatifs s'activent dans l'éditeur :
+La carte `custom:f1atb-routeur-card` est chargée automatiquement. Ajoutez-la depuis le tableau de bord (« Routeur F1ATB »). Elle montre toujours le nom du routeur, l'interrupteur **Piloter / Affichage seulement** et une phrase qui dit ce que fait le chauffe-eau (« Chauffe avec le surplus solaire – 1 240 W envoyés au ballon jusqu'à 20:00 », « Bloqué par SEE – Batteries prioritaires »…). Trois blocs facultatifs s'activent dans l'éditeur :
 
 | Clé | Bloc |
 | --- | --- |

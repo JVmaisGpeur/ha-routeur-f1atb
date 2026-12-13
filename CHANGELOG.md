@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.2 – SEE
+- « Chef d'orchestre énergie » s'appelle maintenant **SEE – Superviseur d'énergie électrique** : textes de la carte, des options et du README mis à jour. Aucun changement de comportement ; l'ancien nom reste accepté comme pilote. / “Chef d'orchestre énergie” is now called **SEE – Supervisor for Electrical Energy**: card, options and README texts updated. No behaviour change.
+
 ## 1.2.1 – compatibilité Home Assistant 2026.12 / Home Assistant 2026.12 compatibility
 - **Compatibilité** : plus d'avertissement sur `async_get_device` dans le journal de Home Assistant 2026.12. Le routeur est retrouvé parmi les appareils de sa propre entrée de configuration (les identifiants d'appareil ne sont plus uniques d'une entrée à l'autre). Sans ce correctif, les événements du routeur auraient perdu leur `device_id` avec Home Assistant 2027.8. Aucun changement de comportement. / No more `async_get_device` deprecation warning on Home Assistant 2026.12 (removal in 2027.8); the device is looked up among its own config entry's devices; no behaviour change.
 - Le test de compatibilité signale désormais tout appel à `async_get_device`. / The compatibility test now flags any `async_get_device` call.

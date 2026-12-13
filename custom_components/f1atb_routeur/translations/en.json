@@ -218,7 +218,7 @@
         "title": "Advanced",
         "description": "These settings can stay as they are.",
         "data": {
-          "allow_external_control": "Allow external control (e.g. Chef d'orchestre)",
+          "allow_external_control": "Allow external control (e.g. SEE)",
           "max_manual_minutes": "Maximum forced-on duration",
           "grid_entity": "Grid power sensor (optional)",
           "scan_interval": "Polling interval",

@@ -7,7 +7,7 @@
  * Chaque bloc a un bouton « i » qui déplie une explication.
  * Toujours affichés : en-tête, interrupteur Piloter / Affichage seulement, phrase d'état.
  */
-const CARD_VERSION = "1.2.0";
+const CARD_VERSION = "1.2.2";
 const DOMAIN = "f1atb_routeur";
 const BLOCKS = ["show_tiles", "show_controls", "show_planning", "show_hygiene"];
 
@@ -17,7 +17,7 @@ const T = {
     modes: { off: "Arrêt", solar: "Solaire seul", solar_guarantee: "Solaire + garantie", forced: "Marche forcée", external: "Piloté" },
     mode_sub: { off: "Ne chauffe jamais", solar: "Surplus solaire uniquement", solar_guarantee: "Surplus, puis nuit si pas chaud", forced: "Pleine puissance pendant une durée" },
     pilot: "Piloter le routeur", display: "Affichage seulement",
-    pilot_help: "Home Assistant et les pilotes (ex. Chef d'orchestre) peuvent commander le routeur.",
+    pilot_help: "Home Assistant et les pilotes (ex. SEE) peuvent commander le routeur.",
     display_help: "Home Assistant affiche les infos du routeur sans rien lui envoyer.",
     st: {
       offline: ["Routeur hors ligne", "Pas de réponse du routeur : il reprend seul son planning."],
@@ -48,7 +48,7 @@ const T = {
     info: {
       status: "Ce que fait le routeur en ce moment. Les forçages durent 30 min et sont renouvelés : si Home Assistant s'arrête, le routeur reprend seul son planning.",
       tiles: "Puissance envoyée au ballon, et énergie du jour : la part « solaire » est gratuite, la part « réseau » vient des plages ON et des rattrapages.",
-      controls: "Le mode choisi s'applique tant qu'aucun pilote (ex. Chef d'orchestre) n'a la main. « Chauffer maintenant » va jusqu'à la vraie consigne, même aux heures pleines : c'est vous qui le demandez.",
+      controls: "Le mode choisi s'applique tant qu'aucun pilote (ex. SEE) n'a la main. « Chauffer maintenant » va jusqu'à la vraie consigne, même aux heures pleines : c'est vous qui le demandez.",
       planning: "Le planning est réglé dans le routeur lui-même ; l'intégration le lit mais ne l'écrit jamais.",
       hygiene: "Chaque jour, le minimum doit être tenu 10 min d'une heure limite à la suivante, soleil compris ; sinon, rattrapage aux heures creuses, jamais au prix fort automatiquement. Limites de la sonde : elle mesure un seul point ; une sonde basse lit l'eau la plus froide. Brûlures : au-delà de 50 °C, l'eau brûle vite, un mitigeur thermostatique protège. Personnes fragiles : demandez conseil à un professionnel de santé. Absence de plus de 7 jours : montée à 60 °C pendant 60 min, puis laisser couler chaque robinet. L'intégration aide à tenir des températures ; elle ne garantit pas l'absence de bactéries.",
     },
@@ -74,7 +74,7 @@ const T = {
     modes: { off: "Off", solar: "Solar only", solar_guarantee: "Solar + guarantee", forced: "Forced on", external: "Controlled" },
     mode_sub: { off: "Never heats", solar: "Solar surplus only", solar_guarantee: "Surplus, then night if not hot", forced: "Full power for a duration" },
     pilot: "Control the router", display: "Display only",
-    pilot_help: "Home Assistant and controllers (e.g. Chef d'orchestre) can command the router.",
+    pilot_help: "Home Assistant and controllers (e.g. SEE) can command the router.",
     display_help: "Home Assistant shows the router's data without sending it anything.",
     st: {
       offline: ["Router offline", "No answer from the router: it keeps following its own schedule."],
@@ -105,7 +105,7 @@ const T = {
     info: {
       status: "What the router is doing right now. Forcing lasts 30 min and is renewed: if Home Assistant stops, the router follows its own schedule again.",
       tiles: "Power sent to the tank, and today's energy: the solar part is free, the grid part comes from ON slots and catch-ups.",
-      controls: "The selected mode applies while no controller (e.g. Chef d'orchestre) is in charge. “Heat now” goes up to the real target, even at peak hours: you asked for it.",
+      controls: "The selected mode applies while no controller (e.g. SEE) is in charge. “Heat now” goes up to the real target, even at peak hours: you asked for it.",
       planning: "The schedule is set in the router itself; the integration reads it but never writes it.",
       hygiene: "Every day the minimum must be held for 10 min between one deadline and the next, sun included; otherwise an off-peak catch-up runs, never automatically at peak price. Probe limits: it measures one point; a bottom probe reads the coldest water. Scalds: above 50 °C water burns quickly, a thermostatic mixing valve protects. Vulnerable people: ask a health professional. Absence over 7 days: 60 °C for 60 min, then run each tap. The integration helps hold temperatures; it does not guarantee the absence of bacteria.",
     },

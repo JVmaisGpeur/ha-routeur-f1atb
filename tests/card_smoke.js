@@ -50,11 +50,11 @@ states["x.ecs_status"] = { state: "forced", attributes: { power_w: 2000, until: 
 [card, html] = render({ show_controls: true });
 check(html, ["Marche forcée", "Pendant", "1 h 00", "Ouverture en marche forcée", "80 %", "Arrêter et revenir au planning du routeur"], "forcée");
 
-// 4. Piloté par le Chef d'orchestre : boutons verrouillés + raison.
-states["x.ecs_operating_mode"] = { state: "external", attributes: { user_mode: "solar_guarantee", controller: "Chef d'orchestre énergie" } };
-states["x.ecs_status"] = { state: "blocked", attributes: { controller: "Chef d'orchestre énergie", reason: "Batteries prioritaires" } };
+// 4. Piloté par SEE : boutons verrouillés + raison.
+states["x.ecs_operating_mode"] = { state: "external", attributes: { user_mode: "solar_guarantee", controller: "SEE" } };
+states["x.ecs_status"] = { state: "blocked", attributes: { controller: "SEE", reason: "Batteries prioritaires" } };
 [card, html] = render({ show_controls: true });
-check(html, ["Bloqué par Chef d'orchestre énergie", "Batteries prioritaires", "piloté", "Chef d'orchestre énergie a la main", "disabled"], "pilotée");
+check(html, ["Bloqué par SEE", "Batteries prioritaires", "piloté", "SEE a la main", "disabled"], "pilotée");
 
 // 5. Sans sonde : pas de température.
 states["x.ecs_status"] = { state: "hot", attributes: {} };

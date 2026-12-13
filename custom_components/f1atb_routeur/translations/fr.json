@@ -218,7 +218,7 @@
         "title": "Avancé",
         "description": "Ces réglages peuvent rester tels quels.",
         "data": {
-          "allow_external_control": "Autoriser le pilotage externe (ex. Chef d'orchestre)",
+          "allow_external_control": "Autoriser le pilotage externe (ex. SEE)",
           "max_manual_minutes": "Durée maximale d'une marche forcée",
           "grid_entity": "Capteur de puissance réseau (facultatif)",
           "scan_interval": "Intervalle d'interrogation",
