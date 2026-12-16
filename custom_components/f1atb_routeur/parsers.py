@@ -139,7 +139,7 @@ def parse_para_routeur_ajax(text: str) -> dict:
 
 
 def int_to_ip(value: Any) -> str | None:
-    """Entier IPv4 du firmware (3232235977) → « 192.168.1.201 »."""
+    """Entier IPv4 du firmware (3232235853) → « 192.168.1.77 »."""
     val = to_int(value)
     if val is None or val < 16777216 or val > 4294967295:
         return None

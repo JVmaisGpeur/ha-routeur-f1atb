@@ -218,7 +218,7 @@
         "title": "Advanced",
         "description": "These settings can stay as they are.",
         "data": {
-          "allow_external_control": "Allow external control (e.g. SEE)",
+          "allow_external_control": "Allow external control (automation or energy controller)",
           "max_manual_minutes": "Maximum forced-on duration",
           "grid_entity": "Grid power sensor (optional)",
           "scan_interval": "Polling interval",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3 – textes neutres / neutral texts
+- Les textes de la carte, des options et du README ne nomment plus d'autre intégration : ils parlent d'un « pilote externe » (automatisation ou pilote d'énergie). Aucun changement de comportement. / Card, options and README texts no longer name another integration; they speak of an “external controller”. No behaviour change.
+- Les tests utilisent une adresse réseau inventée. / Tests use an invented network address.
+
 ## 1.2.2 – SEE
 - « Chef d'orchestre énergie » s'appelle maintenant **SEE – Superviseur d'énergie électrique** : textes de la carte, des options et du README mis à jour. Aucun changement de comportement ; l'ancien nom reste accepté comme pilote. / “Chef d'orchestre énergie” is now called **SEE – Supervisor for Electrical Energy**: card, options and README texts updated. No behaviour change.
 

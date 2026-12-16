@@ -68,7 +68,7 @@ The **Control the router** switch (also on the card) sets Home Assistant's role:
 - **on** (default): the integration and external controllers can command the router;
 - **off, "Display only"**: the integration releases the router (it cancels its own running forcing once), then sends nothing. Measurements, schedule and state stay visible. Control services are refused with a clear message, and an external controller holding control loses it.
 
-SEE (or any other controller) reads this switch, key `control_enabled`, to know whether it may command the router.
+An external controller reads this switch, key `control_enabled`, to know whether it may command the router.
 
 ## Modes
 
@@ -143,7 +143,7 @@ A user call on a setting held by a controller is refused, unless `override: true
 
 ## Card
 
-The `custom:f1atb-routeur-card` card loads automatically. Add it from the dashboard ("Routeur F1ATB"). It always shows the router name, the **Control / Display only** switch and a sentence saying what the water heater is doing ("Heating with solar surplus – 1,240 W sent to the tank until 20:00", "Blocked by SEE – Batteries first"…). Three optional blocks are turned on in the editor:
+The `custom:f1atb-routeur-card` card loads automatically. Add it from the dashboard ("Routeur F1ATB"). It always shows the router name, the **Control / Display only** switch and a sentence saying what the water heater is doing ("Heating with solar surplus – 1,240 W sent to the tank until 20:00", "Blocked by the controller – Batteries first"…). Three optional blocks are turned on in the editor:
 
 | Key | Block |
 | --- | --- |

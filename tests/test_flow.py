@@ -36,7 +36,7 @@ def keys(res):
 
 
 async def main():
-    probes = {"192.168.1.201": (CFG17, {"mac": "aa:bb"}, [44.1, None, None, None]),
+    probes = {"192.168.1.77": (CFG17, {"mac": "aa:bb"}, [44.1, None, None, None]),
               "192.168.1.131": (CFG16, {"mac": "cc:dd"}, [None, None, None, None])}
 
     async def fake_probe(hass, host):
@@ -61,7 +61,7 @@ async def main():
     check(r["type"] == "menu" and r["menu_options"] == ["search", "manual"], "1er écran : Rechercher / Saisir l'adresse")
     r = await f.async_step_search()
     check(r["step_id"] == "search" and keys(r) == ["routers"], "recherche : liste des routeurs trouvés à cocher")
-    r = await f.async_step_search({"routers": ["192.168.1.201", "192.168.1.131"]})
+    r = await f.async_step_search({"routers": ["192.168.1.77", "192.168.1.131"]})
     check(len(discovery_flow.CREATED) == 1 and discovery_flow.CREATED[0][1]["host"] == "192.168.1.131",
           "2e routeur coché : proposé à part dans « Découverts »")
     check(r["step_id"] == "temperature", "une seule sortie active : question de la sortie sautée")
@@ -98,14 +98,14 @@ async def main():
           "entrée 16.10 : relais 1, thermostat, sans consigne")
 
     # --- Recherche sans nouveau routeur : compte rendu affiché sur l'écran de saisie
-    scan_found[:] = ["192.168.1.201"]
+    scan_found[:] = ["192.168.1.77"]
     f = CF.F1atbConfigFlow()
     f.hass = None
-    f._async_current_entries = lambda include_ignore=False: [types.SimpleNamespace(data={"host": "192.168.1.201"})]
+    f._async_current_entries = lambda include_ignore=False: [types.SimpleNamespace(data={"host": "192.168.1.77"})]
     r = await f.async_step_search()
     check(r["step_id"] == "manual" and r["errors"] == {"base": "none_found"}, "aucun nouveau routeur : saisie de l'adresse")
     scan = r["placeholders"]["scan"]
-    check("192.168.1.0/24" in scan and "253 adresses" in scan and "Déjà ajouté(s) : 192.168.1.201" in scan,
+    check("192.168.1.0/24" in scan and "253 adresses" in scan and "Déjà ajouté(s) : 192.168.1.77" in scan,
           "compte rendu : réseau, adresses testées, routeur déjà ajouté")
     r = await f.async_step_manual()
     check(r["placeholders"] == {"scan": ""}, "saisie directe : pas de compte rendu")
@@ -129,7 +129,7 @@ async def main():
     o = CF.F1atbOptionsFlow()
     o.hass = None
     o.config_entry = types.SimpleNamespace(
-        data={"host": "192.168.1.201", "water_heater_action": 0, "temp_source": "router", "temp_channel": 0,
+        data={"host": "192.168.1.77", "water_heater_action": 0, "temp_source": "router", "temp_channel": 0,
               "hot_method": "temperature", "power_source": "declared", "declared_power": 2153},
         options={"target_temperature": 55, "offpeak_start": "23:00:00", "offpeak_end": "06:00:00"},
         runtime_data=types.SimpleNamespace(config=CFG17, data={"temperatures": [44.1, None, None, None]}),

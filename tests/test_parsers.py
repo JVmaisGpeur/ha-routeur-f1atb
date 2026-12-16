@@ -50,7 +50,7 @@ ACTIONS_AJAX_16 = (
 # ---- 17.30 (routeur ECS_F1ATB, extrait de /ParaFixe, secrets retirés)
 PARAFIXE_17 = {
     "Routeur": "F1ATB", "VersionStocke": 1730, "nomRouteur": "ECS_F1ATB", "password": "x",
-    "MQTTPwd": "y", "EnphaseUser": "z", "RMS_IP0": 3232235977, "RMSextIP": 3232235986,
+    "MQTTPwd": "y", "EnphaseUser": "z", "RMS_IP0": 3232235853, "RMSextIP": 3232235854,
     "Source": "ShellyPro",
     "Actions": [{
         "Action": 0, "Titre": "Chauffe-eau", "Actif": 1, "ForceOuvre": 100,
@@ -105,7 +105,7 @@ def main():
     check([x["kind"] for x in sl17] == ["off", "on", "off", "route", "off"], "ParaFixe : planning 17.30")
     check(sl17[1]["t_below"] == 50.0 and sl17[1]["start"] == "4:00" and sl17[1]["end"] == "5:59", "ParaFixe : ON 4:00-5:59 si T ≤ 50 °C")
     check(sl17[3]["threshold_w"] == -20 and sl17[3]["t_below"] == 60.0 and sl17[3]["start"] == "9:30", "ParaFixe : routage -20 W, T ≤ 60 °C dès 9:30")
-    check(P.known_ips_from_parafixe(PARAFIXE_17) == ["192.168.1.201"], "ParaFixe : routeurs connus (RMS_IP)")
+    check(P.known_ips_from_parafixe(PARAFIXE_17) == ["192.168.1.77"], "ParaFixe : routeurs connus (RMS_IP)")
     red = P.redact(PARAFIXE_17)
     check(red["password"] == "**REDACTED**" and red["MQTTPwd"] == "**REDACTED**" and red["EnphaseUser"] == "**REDACTED**", "secrets masqués")
     check(P.slot_at(a17[0].slots, 20 * 60).kind == "off" and P.slot_at(a17[0].slots, 12 * 60).kind == "route", "créneau en cours")

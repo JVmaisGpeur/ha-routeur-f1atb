@@ -49,7 +49,7 @@ class FakeClient:
         return {**self.live, "actions": {k: dict(v) for k, v in self.live["actions"].items()}}
 
     async def async_get_system(self):
-        return {"mac": "aa:bb", "ip": "192.168.1.201"}
+        return {"mac": "aa:bb", "ip": "192.168.1.77"}
 
     async def async_force(self, idx, minutes, current):
         self.commands.append(minutes)
@@ -77,7 +77,7 @@ async def main():
         actions=P.actions_from_parafixe(T.PARAFIXE_17), temp_names=["T°_ECS", "", "", ""], known_ips=[],
     )
     hass = HomeAssistant()
-    entry = ConfigEntry({"host": "192.168.1.201", "water_heater_action": 0, "temp_source": "router",
+    entry = ConfigEntry({"host": "192.168.1.77", "water_heater_action": 0, "temp_source": "router",
                          "temp_channel": 0, "power_source": "declared", "declared_power": 2153,
                          "hot_method": "temperature"},
                         {"offpeak_start": "23:00:00", "offpeak_end": "06:00:00", "deadline": "06:00:00", "target_temperature": 55,
@@ -260,7 +260,7 @@ async def main():
             router.clear()
             router.update(_json.loads(body))
 
-    cw = CW(None, "192.168.1.201")
+    cw = CW(None, "192.168.1.77")
     cw.firmware = P.FirmwareInfo(P.FW_JSON, "17.30")
     orig = A.asyncio.sleep
     A.asyncio.sleep = lambda s: orig(0)

@@ -27,7 +27,7 @@ states["x.ecs_planning"] = { state: "route", attributes: { force_opening: 100, s
   { start: "4:00", end: "5:59", start_min: 240, end_min: 359, kind: "on", threshold_w: null, on_opening: 100, t_below: 50 },
   { start: "5:59", end: "24:00", start_min: 359, end_min: 1440, kind: "route", threshold_w: -20, on_opening: null, t_below: 60 }] } };
 states["x.ecs_force_opening"].state = "80";
-const hass = { language: "fr", entities, states, devices: { dev1: { name: "ECS_F1ATB", configuration_url: "http://192.168.1.201" } }, callService() {} };
+const hass = { language: "fr", entities, states, devices: { dev1: { name: "ECS_F1ATB", configuration_url: "http://192.168.1.77" } }, callService() {} };
 const render = (cfg) => { const c = new Card(); c.setConfig({ entity: "x.ecs_operating_mode", ...cfg }); c.hass = hass; return [c, norm(c.shadowRoot.innerHTML)]; };
 function norm(h) { return h.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/[\u202f\u00a0]/g, " "); }
 const check = (html, must, label) => { for (const m of must) if (!html.includes(m)) fail(`${label} – absent : ${m}`); };
@@ -50,11 +50,11 @@ states["x.ecs_status"] = { state: "forced", attributes: { power_w: 2000, until: 
 [card, html] = render({ show_controls: true });
 check(html, ["Marche forcée", "Pendant", "1 h 00", "Ouverture en marche forcée", "80 %", "Arrêter et revenir au planning du routeur"], "forcée");
 
-// 4. Piloté par SEE : boutons verrouillés + raison.
-states["x.ecs_operating_mode"] = { state: "external", attributes: { user_mode: "solar_guarantee", controller: "SEE" } };
-states["x.ecs_status"] = { state: "blocked", attributes: { controller: "SEE", reason: "Batteries prioritaires" } };
+// 4. Piloté par Pilote maison : boutons verrouillés + raison.
+states["x.ecs_operating_mode"] = { state: "external", attributes: { user_mode: "solar_guarantee", controller: "Pilote maison" } };
+states["x.ecs_status"] = { state: "blocked", attributes: { controller: "Pilote maison", reason: "Batteries prioritaires" } };
 [card, html] = render({ show_controls: true });
-check(html, ["Bloqué par SEE", "Batteries prioritaires", "piloté", "SEE a la main", "disabled"], "pilotée");
+check(html, ["Bloqué par Pilote maison", "Batteries prioritaires", "piloté", "Pilote maison a la main", "disabled"], "pilotée");
 
 // 5. Sans sonde : pas de température.
 states["x.ecs_status"] = { state: "hot", attributes: {} };

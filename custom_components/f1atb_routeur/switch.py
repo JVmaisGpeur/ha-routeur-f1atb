@@ -16,7 +16,7 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddE
 
 
 class F1atbControlEnabled(F1atbEntity, SwitchEntity):
-    """Entité stable lue par les pilotes externes (ex. SEE).
+    """Entité stable lue par les pilotes externes.
 
     En marche : Home Assistant et les pilotes peuvent commander le routeur.
     À l'arrêt : l'intégration affiche tout mais n'envoie plus aucune commande.
