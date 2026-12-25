@@ -44,6 +44,8 @@ The router does not measure its outputs' power, only the grid connection point (
 
 The search checks which addresses run a web server (port 80), then only reads the `/ajax_dataESP32` status page of each: an F1ATB router is recognised by it, other devices answer "not found". No command is sent. If nothing is found, the address screen shows a report (network scanned, number of web servers, routers already added).
 
+**Removal**: when you delete a router from Home Assistant, its entities, counted energy, Repairs messages and notifications are erased too. The settings of the router itself do not change. Then remove the card from your dashboards.
+
 ### Configuration
 
 One question per screen, and only the ones that apply to you:

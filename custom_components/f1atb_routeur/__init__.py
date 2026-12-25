@@ -10,10 +10,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, discovery_flow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .api import F1atbClient
 from .const import CARD_FILENAME, CARD_URL, CONF_HOST, DOMAIN
-from .coordinator import F1atbCoordinator
+from .coordinator import F1atbCoordinator, async_clean_up
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,7 +48,8 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         from homeassistant.components.http import StaticPathConfig
 
         await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), True)])
-        add_extra_js_url(hass, f"{CARD_URL}?v=1.1.0")
+        integration = await async_get_integration(hass, DOMAIN)
+        add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")  # nouvelle version : carte rechargée
         hass.data[key] = True
     except Exception as err:  # noqa: BLE001 - la carte est facultative
         _LOGGER.warning("Carte non chargée automatiquement (%s) : ajoutez %s en ressource", err, CARD_URL)
@@ -91,3 +93,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: F1atbConfigEntry) -> bo
     coordinator: F1atbCoordinator = entry.runtime_data
     await coordinator.async_save()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """v1.2.4 : routeur supprimé, ses données, ses messages et ses notifications partent aussi."""
+    await async_clean_up(hass, entry.entry_id)

@@ -27,6 +27,17 @@ jobs:
           python-version: "3.13"
       - run: python tests/test_aucune_donnee_personnelle.py
       - run: python tests/test_compatibilite_ha.py
+  home-assistant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pytest-homeassistant-custom-component home-assistant-frontend ifaddr
+      - run: pytest -q -o asyncio_mode=auto -o log_cli=true --log-cli-level=WARNING tests/test_home_assistant.py
+        env:
+          PYTHONPATH: ${{ github.workspace }}
   tests:
     runs-on: ubuntu-latest
     steps:

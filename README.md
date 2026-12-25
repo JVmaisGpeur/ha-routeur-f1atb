@@ -44,6 +44,8 @@ Le routeur ne mesure pas la puissance de ses sorties : il mesure seulement le po
 
 La recherche regarde quelles adresses ont un serveur web (port 80), puis lit seulement la page d'état `/ajax_dataESP32` de chacune : un routeur F1ATB s'y reconnaît, les autres appareils répondent « page introuvable ». Aucune commande n'est envoyée. Si rien n'est trouvé, l'écran de saisie affiche le compte rendu (réseau parcouru, nombre de serveurs web, routeurs déjà ajoutés).
 
+**Suppression** : quand vous supprimez un routeur de Home Assistant, ses entités, son énergie comptée, ses messages dans Réparations et ses notifications sont effacés aussi. Les réglages du routeur lui-même ne changent pas. Retirez ensuite la carte de vos tableaux de bord.
+
 ### Configuration
 
 Une question par écran, et seulement celles qui vous concernent :

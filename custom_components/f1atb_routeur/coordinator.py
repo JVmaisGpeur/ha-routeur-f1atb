@@ -126,6 +126,32 @@ def _in_window(now: time, start: time, end: time) -> bool:
     return now >= start or now < end
 
 
+# Notifications d'hygiène : absence en cours ou finie, sonde muette, minimum manqué, cible impossible
+HYGIENE_NOTIFICATIONS = ("absence", "probe", "missed", "unreachable")
+
+
+def _store(hass: HomeAssistant, entry_id: str) -> Store:
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
+
+
+def _hygiene_notification(kind: str, entry_id: str) -> str:
+    return f"{DOMAIN}_hygiene_{kind}_{entry_id}"
+
+
+def _calibration_notification(entry_id: str) -> str:
+    return f"{DOMAIN}_calibration_{entry_id}"
+
+
+async def async_clean_up(hass: HomeAssistant, entry_id: str) -> None:
+    """Routeur supprimé de Home Assistant : rien de lui ne reste (v1.2.4)."""
+    await _store(hass, entry_id).async_remove()
+    for issue in ("untested_firmware", "hygiene_planning"):
+        ir.async_delete_issue(hass, DOMAIN, f"{issue}_{entry_id}")
+    for kind in HYGIENE_NOTIFICATIONS:
+        persistent_notification.async_dismiss(hass, _hygiene_notification(kind, entry_id))
+    persistent_notification.async_dismiss(hass, _calibration_notification(entry_id))
+
+
 class F1atbCoordinator(DataUpdateCoordinator[dict]):
     """Un coordinateur par routeur."""
 
@@ -145,7 +171,7 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         self.read_only_reason: str | None = None
         self.action_index: int = int(entry.data.get(CONF_ACTION, 0))
 
-        self._store: Store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
+        self._store: Store = _store(hass, entry.entry_id)
         self.state: dict[str, Any] = {}
         self._last_config_at: datetime | None = None
         self._last_system_at: datetime | None = None
@@ -845,7 +871,7 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         }
 
     def _notif_id(self, kind: str) -> str:
-        return f"{DOMAIN}_hygiene_{kind}_{self.entry.entry_id}"
+        return _hygiene_notification(kind, self.entry.entry_id)
 
     def _notify(self, kind: str, message: str) -> None:
         persistent_notification.async_create(
@@ -1224,7 +1250,7 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         self.calibrating = True
         self.async_update_listeners()
         idx = self.action_index
-        notif = f"{DOMAIN}_calibration_{self.entry.entry_id}"
+        notif = _calibration_notification(self.entry.entry_id)
         try:
             before = await self._avg_grid()
             live = await self.client.async_get_live()

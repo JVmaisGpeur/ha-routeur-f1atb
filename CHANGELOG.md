@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.4 – nettoyage / clean removal
+- **Suppression d'un routeur** : ses données enregistrées, ses messages dans Réparations et ses notifications sont effacés avec ses entités. Une mise à jour ou un redémarrage garde tout ; les réglages du routeur ne changent pas. / Deleting a router also erases its stored data, Repairs messages and notifications; updates and restarts keep everything.
+- **Correction** : la carte est rechargée par le navigateur à chaque nouvelle version ; l'ancienne pouvait rester affichée. / The browser now reloads the card with each new version; the old one could stay displayed.
+
 ## 1.2.3 – textes neutres / neutral texts
 - Les textes de la carte, des options et du README ne nomment plus d'autre intégration : ils parlent d'un « pilote externe » (automatisation ou pilote d'énergie). Aucun changement de comportement. / Card, options and README texts no longer name another integration; they speak of an “external controller”. No behaviour change.
 - Les tests utilisent une adresse réseau inventée. / Tests use an invented network address.
