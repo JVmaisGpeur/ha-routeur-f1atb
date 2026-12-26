@@ -7,7 +7,7 @@
  * Chaque bloc a un bouton « i » qui déplie une explication.
  * Toujours affichés : en-tête, interrupteur Piloter / Affichage seulement, phrase d'état.
  */
-const CARD_VERSION = "1.2.4";
+const CARD_VERSION = "1.2.5";
 const DOMAIN = "f1atb_routeur";
 const BLOCKS = ["show_tiles", "show_controls", "show_planning", "show_hygiene"];
 

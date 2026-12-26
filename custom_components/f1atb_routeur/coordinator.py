@@ -205,10 +205,35 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
             "boost": None,
             "external": None,
             "control_enabled": True,
+            "commanded": None,
         }
         defaults.update(stored)
         self.hyg = H.HygieneTracker.load(defaults.pop("hygiene", None))
         self.state = defaults
+        self._restore_command(known="commanded" in stored)
+
+    def _restore_command(self, known: bool) -> None:
+        """v1.2.5 : après un redémarrage, reprend le forçage posé par nous et encore décompté par le routeur.
+
+        Sans lui, un arrêt forcé restait actif jusqu'à 30 min après le retour au mode solaire.
+        `known` : faux au premier démarrage après une version qui ne l'enregistrait pas ; un
+        arrêt demandé par le mode ou par un pilote est alors tenu pour le nôtre."""
+        cmd = self.state.get("commanded")
+        if known:
+            if cmd and dt_util.utcnow().timestamp() < float(cmd.get("until_ts") or 0):
+                self._commanded = cmd.get("what")
+            else:
+                self.state["commanded"] = None
+        elif MODE_OFF in (self.state.get("mode"), (self.state.get("external") or {}).get("mode")):
+            self._commanded = "off"
+
+    async def _async_mark_command(self, what: str | None) -> None:
+        """Retient, même après un redémarrage, le forçage posé par nous (None : plus aucun)."""
+        self._commanded = what
+        self.state["commanded"] = (
+            {"what": what, "until_ts": dt_util.utcnow().timestamp() + FORCE_CHUNK_MIN * 60} if what else None
+        )
+        await self.async_save()
 
     async def async_save(self) -> None:
         self._last_save_at = dt_util.utcnow()
@@ -728,13 +753,18 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
             return False
         return True
 
+    def _ours(self, force: int) -> bool:
+        """Le forçage en cours dans le routeur va dans le sens de notre dernier ordre."""
+        return force > 0 if self._commanded == "on" else force < 0
+
     async def _async_control(self, data: dict) -> None:
         if not self.control_enabled:
             # Affichage seulement : on lève une seule fois un forçage posé par nous, puis plus rien
             force = int(data.get("force_min") or 0)
-            if self._commanded is not None and force != 0 and self.action_config:
-                await self.client.async_force(self.action_index, 0, force)
-            self._commanded = None
+            if self._commanded is not None:
+                if self._ours(force) and self.action_config:
+                    await self.client.async_force(self.action_index, 0, force)
+                await self._async_mark_command(None)
             data["desired"], data["reason"] = None, "display_only"
             return
         if self.read_only or self.calibrating or not self.action_config:
@@ -748,15 +778,15 @@ class F1atbCoordinator(DataUpdateCoordinator[dict]):
         if desired == "on":
             if force < FORCE_RENEW_BELOW_MIN:  # rien, presque fini, ou arrêt forcé à remplacer
                 await self.client.async_force(idx, FORCE_CHUNK_MIN, force)
-                self._commanded = "on"
+                await self._async_mark_command("on")
         elif desired == "off":
             if force > -FORCE_RENEW_BELOW_MIN:
                 await self.client.async_force(idx, -FORCE_CHUNK_MIN, force)
-                self._commanded = "off"
+                await self._async_mark_command("off")
         elif self._commanded is not None:
-            if force != 0:
+            if self._ours(force):
                 await self.client.async_force(idx, 0, force)
-            self._commanded = None
+            await self._async_mark_command(None)
 
     def _status(self, data: dict) -> tuple[str, dict]:
         """État lisible par la carte et les automatisations (capteur « status »)."""

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.5 – arrêt forcé oublié au redémarrage / forced stop forgotten on restart
+- **Correction** : après un redémarrage de Home Assistant, un arrêt forcé posé par l'intégration (mode « Arrêt » ou pilote externe) n'était pas annulé quand le mode solaire revenait : le chauffe-eau ne prenait pas le surplus pendant 30 minutes au plus. L'intégration retient maintenant l'ordre qu'elle a donné au routeur et l'annule aussitôt. Un forçage lancé depuis la page du routeur n'est pas touché. / After a Home Assistant restart, a forced stop set by the integration was not cancelled when solar mode came back, so the water heater ignored the surplus for up to 30 minutes. The order given to the router is now remembered and cancelled at once; a forcing started from the router's own page is left alone.
+
 ## 1.2.4 – nettoyage / clean removal
 - **Suppression d'un routeur** : ses données enregistrées, ses messages dans Réparations et ses notifications sont effacés avec ses entités. Une mise à jour ou un redémarrage garde tout ; les réglages du routeur ne changent pas. / Deleting a router also erases its stored data, Repairs messages and notifications; updates and restarts keep everything.
 - **Correction** : la carte est rechargée par le navigateur à chaque nouvelle version ; l'ancienne pouvait rester affichée. / The browser now reloads the card with each new version; the old one could stay displayed.

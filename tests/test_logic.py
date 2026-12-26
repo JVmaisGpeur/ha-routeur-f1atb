@@ -3,6 +3,7 @@
 Lancer : python3 tests/test_logic.py
 """
 import asyncio
+import copy
 import datetime as dt
 import pathlib
 import sys
@@ -278,5 +279,62 @@ async def main():
     print("\nTous les tests de logique passent.")
 
 
+async def redemarrage():
+    """v1.2.5 : le forçage posé avant un redémarrage est annulé au retour du mode solaire."""
+    cfg = A.RouterConfig(
+        firmware=P.FirmwareInfo(P.FW_JSON, "17.30"), name="Routeur", source="ShellyPro",
+        actions=P.actions_from_parafixe(T.PARAFIXE_17), temp_names=["", "", "", ""], known_ips=[],
+    )
+    options = {"offpeak_start": "23:00:00", "offpeak_end": "06:00:00", "deadline": "06:00:00",
+               "target_temperature": 55, "hygiene_enabled": False}
+
+    async def relance(stored, force):
+        c = F1atbCoordinator(HomeAssistant(), ConfigEntry(
+            {"host": "192.0.2.20", "water_heater_action": 0, "temp_source": "router", "temp_channel": 0,
+             "power_source": "declared", "declared_power": 2000, "hot_method": "temperature"}, dict(options)),
+            FakeClient(cfg, cfg.firmware))
+
+        async def load():
+            return copy.deepcopy(stored)
+
+        c._store.async_load = load
+        await c.async_load()
+        c.client.live["actions"][0]["force_min"] = force
+        return c
+
+    at(12, 0)
+    c = await relance({}, 0)
+    await c.async_set_external_control(True, "Pilote", ["mode"])
+    await c.async_set_mode("off", controller="Pilote")
+    await cycle(c)
+    check(c.client.commands == [-30] and c.state["commanded"]["what"] == "off", "arrêt forcé posé et retenu")
+    garde = {k: (dict(v) if isinstance(v, dict) else v) for k, v in c.state.items()}
+
+    at(12, 10)
+    c = await relance(dict(garde), -20)
+    await cycle(c)
+    check(c.client.commands == [], "redémarrage : l'arrêt en cours n'est pas renvoyé")
+    await c.async_set_mode("solar", controller="Pilote")
+    await cycle(c)
+    check(c.client.commands == [0] and c.state["commanded"] is None, "retour au solaire : arrêt annulé aussitôt")
+
+    ancien = {k: v for k, v in garde.items() if k != "commanded"}
+    c = await relance(ancien, -20)
+    await c.async_set_mode("solar", controller="Pilote")
+    await cycle(c)
+    check(c.client.commands == [0], "mise à jour depuis la 1.2.4 : arrêt annulé aussi")
+
+    c = await relance(dict(garde), 20)
+    await c.async_set_mode("solar", controller="Pilote")
+    await cycle(c)
+    check(c.client.commands == [], "marche lancée depuis la page du routeur : laissée")
+
+    at(12, 45)
+    c = await relance({**garde, "external": None, "mode": "solar"}, -25)
+    await cycle(c)
+    check(c.client.commands == [] and c.state["commanded"] is None, "ordre périmé : un arrêt plus récent est laissé")
+
+
 if __name__ == "__main__":
+    asyncio.run(redemarrage())
     asyncio.run(main())
